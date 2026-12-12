@@ -11,6 +11,10 @@ test("a player registers with a UPI reference, downloads the acknowledgement and
   // The payment panel shows the fee, a QR code and the UPI ID to copy.
   await expect(page.getByRole("heading", { name: /Pay ₹350/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /QR code/i })).toBeVisible();
+  // No link that opens a UPI app: apps decline those payments to personal UPI IDs.
+  await expect(page.locator('a[href^="upi:"]')).toHaveCount(0);
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save QR code" }).click()]);
+  expect(saved.suggestedFilename()).toMatch(/^KPL-payment-QR\.(png|jpg|webp)$/);
 
   // Required fields are enforced.
   await page.getByRole("button", { name: /Submit registration/ }).click();

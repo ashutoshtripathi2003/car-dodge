@@ -119,8 +119,9 @@ It prints a temporary password once. Either way, sign in at `/admin/login` and t
 
 ## Registration payments
 
-Players pay the fee by UPI (QR code, or the "Pay with a UPI app" button on phones) and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. Every registration waits as "Payment to check" until an administrator confirms the money arrived, and the database refuses to approve a player whose payment is not verified or recorded as paid offline. Each UPI reference can be used once.
+Players pay the fee by UPI and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. Every registration waits as "Payment to check" until an administrator confirms the money arrived, and the database refuses to approve a player whose payment is not verified or recorded as paid offline. Each UPI reference can be used once.
 
+- **How players pay.** On a computer or a second phone they scan the QR code. On the same phone they tap **Save QR code** and scan it from the gallery in their UPI app, or copy the UPI ID and choose "Pay to UPI ID". There is deliberately no button that opens a UPI app from the website: UPI apps decline such payments to personal UPI IDs ("declined for security reasons", "bank's risk policy"), and WhatsApp's built-in browser cannot open UPI links at all.
 - **Use a business UPI ID** for the committee's bank account (a current account, or a merchant ID from your bank or a UPI business app). Some UPI apps limit or block payments to personal UPI IDs that are opened from a link or QR code, and the bank statement is cleaner.
 - **Checking payments.** Open **Players → Check payments**. Download the account statement from net banking as Excel or CSV and upload it under **Match a bank statement**. Every 12-digit reference in the file is matched with waiting registrations, and lines where ₹350 is not found are flagged and left unticked. Confirm to verify the ticked payments. The file is read in memory and not stored.
 - **One at a time.** Each waiting payment can also be verified, or marked "not found" with a message the player sees on their status page.
