@@ -500,3 +500,53 @@ describe('import', () => {
     assert.deepEqual(p, { status: 'approved', auction_eligible: true, source: 'import' });
   });
 });
+
+describe('admin views and pool tools', () => {
+  test('admin_players is closed to the public and follows player permissions', async () => {
+    await expectError(asAnon((c) => c.query('select * from public.admin_players limit 1')), /permission denied/);
+    const content = await asContent((c) => c.query('select count(*)::int as n from public.admin_players').then((r) => r.rows[0].n));
+    assert.equal(content, 0);
+    const pid = await approvedEligiblePlayer();
+    const row = await asRegistration((c) => c.query('select auction_status, age from public.admin_players where id = $1', [pid]).then((r) => r.rows[0]));
+    assert.equal(row.auction_status, 'eligible');
+    assert.ok(row.age > 0);
+  });
+
+  test('shuffling one category keeps every other lot in its place', async () => {
+    const auction = await asAuction((c) => c.query(`insert into public.auctions (name) values ('Shuffle Test') returning id`).then((r) => r.rows[0].id));
+    const cat = await asAuction((c) => c.query(`insert into public.player_categories (name, base_price) values ('Shuffle Set', 1000) returning id`).then((r) => r.rows[0].id));
+    // Interleave: other, cat, other, cat, other, cat, cat
+    for (const inCat of [false, true, false, true, false, true, true]) {
+      const p = await approvedEligiblePlayer();
+      await asAuction((c) => rpc(c, 'auction_add_to_pool', [auction, [p], inCat ? cat : null, null]));
+    }
+    const snapshot = () => asAuction((c) => c.query('select id, sequence, category_id from public.auction_lots where auction_id = $1 order by sequence', [auction]).then((r) => r.rows));
+    const before = await snapshot();
+    for (let i = 0; i < 3; i++) await asAuction((c) => rpc(c, 'auction_shuffle_pool', [auction, cat]));
+    const after = await snapshot();
+    const others = (rows) => rows.filter((r) => r.category_id !== cat).map((r) => `${r.id}@${r.sequence}`);
+    assert.deepEqual(others(after), others(before));
+    const slots = (rows) => rows.filter((r) => r.category_id === cat).map((r) => r.sequence).sort((a, b) => a - b);
+    assert.deepEqual(slots(after), slots(before));
+    assert.deepEqual(new Set(after.map((r) => r.id)), new Set(before.map((r) => r.id)));
+    await expectError(asRegistration((c) => rpc(c, 'auction_shuffle_pool', [auction, null])), /KPL_FORBIDDEN/);
+  });
+
+  test('room state reports the most recently closed player', async () => {
+    const auction = await asAuction((c) => c.query(`insert into public.auctions (name) values ('Closing Test') returning id`).then((r) => r.rows[0].id));
+    const team = await makeTeam('Closing Kings', 50000);
+    const p = await approvedEligiblePlayer();
+    await asAuction((c) => rpc(c, 'auction_add_to_pool', [auction, [p], null, 1000]));
+    await asAuction((c) => rpc(c, 'auction_start', [auction]));
+    const lot = await asAuction((c) => rpc(c, 'auction_next_lot', [auction]));
+    await asAuction((c) => rpc(c, 'auction_place_bid', [lot, team, 1000, null]));
+    await asAuction((c) => rpc(c, 'auction_confirm_sale', [lot, 1000, team]));
+    const s = await asAuction((c) => rpc(c, 'get_auction_state', [auction]));
+    assert.equal(s.current, null);
+    assert.equal(s.last_closed.lot_id, lot);
+    assert.equal(s.last_closed.status, 'sold');
+    assert.equal(s.last_closed.team.id, team);
+    assert.equal(s.last_closed.sold_price, 1000);
+    await asAuction((c) => rpc(c, 'auction_end', [auction]));
+  });
+});

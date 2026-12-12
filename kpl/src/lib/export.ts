@@ -131,3 +131,9 @@ export function fileResponse(body: Buffer | string, filename: string, type: "xls
 }
 
 export const stamp = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+/** jsPDF's built-in fonts only cover Latin-1, so write the rupee sign as "Rs". */
+export function pdfCurrency(symbol: string) {
+  if (symbol === "₹") return "Rs ";
+  return /^[\x20-\xff]+$/.test(symbol) ? symbol : "";
+}

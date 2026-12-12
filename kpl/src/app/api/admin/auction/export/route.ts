@@ -4,7 +4,7 @@ import { assertPermission, ForbiddenError } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { auditAs } from "@/lib/request";
 import { loadAuctionReport, loadBidHistory, type ReportBid, type ReportLot, type ReportTeam } from "@/lib/auction-report";
-import { brandedPdf, fileResponse, finishPdf, pdfTable, stamp, toCsv, toXlsx, type Column } from "@/lib/export";
+import { brandedPdf, fileResponse, finishPdf, pdfCurrency, pdfTable, stamp, toCsv, toXlsx, type Column } from "@/lib/export";
 import { formatDateTime } from "@/lib/format";
 import { label } from "@/lib/labels";
 
@@ -86,7 +86,8 @@ export async function GET(req: NextRequest) {
   const teamsIn = q.team ? rep.teams.filter((t) => t.id === q.team) : rep.teams;
   const title = q.team && teamsIn[0] ? `${teamsIn[0].name} Squad` : TITLES[q.report];
   const base = `kpl2027-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${stamp()}`;
-  const subtitle = `${rep.auction.name}. Amounts in ${rep.symbol}.`;
+  const cur = pdfCurrency(rep.symbol);
+  const subtitle = `${rep.auction.name}. Amounts in ${cur.trim() || "the league currency"}.`;
   await auditAs(ctx.userId, "auction.report_export", "auctions", q.auction, { report: q.report, format: q.format, team: q.team ?? null });
 
   // Each report as one or more sheets of rows.
@@ -126,14 +127,14 @@ export async function GET(req: NextRequest) {
       if (y > 240) { doc.addPage(); y = 16; }
       const spent = t.members.reduce((s, m) => s + m.price, 0);
       y = pdfTable(doc, t.members.map((m) => ({ ...m, team: t.name })), SQUAD.slice(1), y,
-        `${t.name}: ${t.members.length} players, ${rep.symbol}${spent.toLocaleString("en-IN")} spent, ${rep.symbol}${(t.initial_purse - t.purse_spent).toLocaleString("en-IN")} left`) + 10;
+        `${t.name}: ${t.members.length} players, ${cur}${spent.toLocaleString("en-IN")} spent, ${cur}${(t.initial_purse - t.purse_spent).toLocaleString("en-IN")} left`) + 10;
     }
   } else {
     if (q.report === "results" || q.report === "expenditure") {
       doc.setFontSize(9);
       doc.setTextColor(60, 66, 90);
       const s = rep.summary;
-      doc.text(`${s.pool} in pool. ${s.sold} sold, ${s.unsold} unsold, ${s.withdrawn} withdrawn. Total spent ${rep.symbol}${s.spent.toLocaleString("en-IN")}.`, 12, y);
+      doc.text(`${s.pool} in pool. ${s.sold} sold, ${s.unsold} unsold, ${s.withdrawn} withdrawn. Total spent ${cur}${s.spent.toLocaleString("en-IN")}.`, 12, y);
       y += 4;
     }
     pdfTable(doc, sheets[0].rows as never[], sheets[0].cols, y);

@@ -198,8 +198,7 @@ tests/                  database tests (RLS, auction, concurrency) and Playwrigh
 ## 7. Backups & reliability
 
 * Supabase daily backups (Pro: PITR recommended for auction day).
-* `npm run db:backup` documented (`pg_dump` with the connection string) before
-  and after the auction.
+* A `pg_dump` before and after the auction (see `docs/DEPLOYMENT.md`).
 * Auction tables are never deleted: completed auctions stay queryable and exportable.
 * Realtime disconnects fall back to 2-second polling automatically; the control
   room shows a connection indicator.

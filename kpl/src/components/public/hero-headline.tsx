@@ -20,6 +20,8 @@ export function HeroHeadline({ text }: { text: string }) {
             transition={{ delay: 0.15 + i * 0.12, duration: 0.8, ease: [0.2, 0.9, 0.1, 1] }}
           >
             {line}
+            {/* Keeps a word break in the text content, so the heading reads as one sentence. */}
+            {i < lines.length - 1 ? " " : null}
           </motion.span>
         </span>
       ))}
