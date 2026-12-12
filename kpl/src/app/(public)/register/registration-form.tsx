@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Download, FileText, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, Download, FileText, ImageDown, ImageUp, Loader2, QrCode, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
@@ -18,7 +18,7 @@ export interface RegistrationSetup {
   tournament: string;
   prefix: string;
   fee: number;
-  /** UPI ID for the copy button and the phone pay link. Null until the committee sets one. */
+  /** UPI ID that players copy into their UPI app. Null until the committee sets one. */
   upiId: string | null;
   payeeName: string;
   /** The committee's own QR code image. Shown instead of a generated one. */
@@ -38,10 +38,14 @@ const DRAFT_KEY = "kpl-registration-draft-v2";
 const emptyDetails = { full_name: "", flat_number: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
 type Details = typeof emptyDetails;
 
-/** A UPI payment link every UPI app understands. The note helps the committee match payments. */
-export function upiLink(s: RegistrationSetup & { upiId: string }, d: Pick<Details, "full_name" | "flat_number">) {
-  const note = `${s.prefix} ${d.flat_number} ${d.full_name.split(" ")[0] ?? ""}`.replace(/[^A-Za-z0-9 -]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
-  const q = new URLSearchParams({ pa: s.upiId, pn: s.payeeName, am: s.fee.toFixed(2), cu: "INR", tn: note || "KPL registration" });
+/**
+ * The text of a UPI QR code for the committee's UPI ID, used only when the
+ * committee has not uploaded its own QR. It carries no amount or note: UPI apps
+ * decline or warn on payments to personal UPI IDs that arrive with those
+ * filled in by a website, the same as a website link that opens the app.
+ */
+export function upiQrText(upiId: string, payeeName: string) {
+  const q = new URLSearchParams({ pa: upiId, pn: payeeName, cu: "INR" });
   return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
 }
 
@@ -196,7 +200,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
 
       <section aria-labelledby="reg-pay-title">
         <SectionTitle id="reg-pay-title" step={2} title={`Pay ₹${setup.fee.toLocaleString("en-IN")}`} />
-        <PaymentPanel setup={setup} details={d} />
+        <PaymentPanel setup={setup} />
         <div className="mt-6 grid gap-5">
           <Field
             label="UPI reference number (UTR)"
@@ -267,37 +271,76 @@ function SectionTitle({ id, step, title }: { id: string; step: number; title: st
   );
 }
 
-function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: Details }) {
+/** iPhones save a downloaded image to Files, where UPI apps cannot see it; the share sheet offers "Save Image" to Photos. */
+const isIos = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
   const upiId = setup.upiId;
-  const link = upiId ? upiLink({ ...setup, upiId }, details) : null;
   const [generated, setGenerated] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     // Generate a QR only when the committee has not uploaded its own.
-    if (!link || setup.qrUrl) return;
+    if (!upiId || setup.qrUrl) return;
     let live = true;
     import("qrcode").then((QR) =>
-      QR.toDataURL(link, { margin: 1, width: 360, errorCorrectionLevel: "M", color: { dark: "#05070d", light: "#ffffff" } }).then((url) => {
-        if (live) setGenerated(url);
-      }),
+      QR.toDataURL(upiQrText(upiId, setup.payeeName), { margin: 2, width: 480, errorCorrectionLevel: "M", color: { dark: "#05070d", light: "#ffffff" } }).then(
+        (url) => {
+          if (live) setGenerated(url);
+        },
+      ),
     );
     return () => {
       live = false;
     };
-  }, [link, setup.qrUrl]);
+  }, [upiId, setup.payeeName, setup.qrUrl]);
+
+  const fee = setup.fee.toLocaleString("en-IN");
+  const qr = setup.qrUrl ?? generated;
+  const ready = Boolean(setup.qrUrl || upiId);
 
   async function copy() {
     if (!upiId) return;
     try {
       await navigator.clipboard.writeText(upiId);
-      toast.success("UPI ID copied");
+      toast.success("UPI ID copied. In your UPI app, choose Pay to UPI ID and paste it.");
     } catch {
-      toast.error("Copy failed. Select the UPI ID and copy it yourself.");
+      toast.error("Copy failed. Press and hold the UPI ID to select and copy it.");
     }
   }
 
-  const fee = setup.fee.toLocaleString("en-IN");
-  const qr = setup.qrUrl ?? generated;
-  const ready = Boolean(setup.qrUrl || upiId);
+  // A player paying on the same phone cannot scan its own screen, so they save
+  // the QR and pick it from the gallery in their UPI app's scanner.
+  async function saveQr() {
+    if (!qr) return;
+    setSaving(true);
+    try {
+      const blob = await (await fetch(qr)).blob();
+      const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+      const file = new File([blob], `KPL-payment-QR.${ext}`, { type: blob.type || "image/png" });
+      if (isIos() && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          toast.success("Choose Save Image, then scan it from Photos in your UPI app.");
+        } catch (e) {
+          if ((e as Error).name !== "AbortError") throw e;
+        }
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      toast.success("QR code saved. In your UPI app, tap Scan, then the gallery icon, and choose it.");
+    } catch {
+      toast.error("The QR code could not be saved. Press and hold it and choose Save image or Download image.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="mt-6 grid gap-6 rounded-2xl border border-line bg-night/60 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
@@ -305,6 +348,7 @@ function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: D
         {ready ? (
           <p className="text-mist">
             Pay exactly <span className="font-semibold text-paper">₹{fee}</span> to the KPL committee with any UPI app: Google Pay, PhonePe, Paytm or your bank&rsquo;s app.
+            Type <span className="font-semibold text-paper">{fee}</span> if the app asks for the amount.
           </p>
         ) : (
           <p className="text-mist">
@@ -312,10 +356,20 @@ function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: D
             You can fill in your details now and submit once it appears.
           </p>
         )}
-        {link && (
-          <a href={link} className={buttonClass("gold", "lg", "w-full sm:hidden")}>
-            <Smartphone className="size-4" aria-hidden /> Pay ₹{fee} with a UPI app
-          </a>
+        {ready && (
+          <div className="space-y-3 text-sm">
+            <div>
+              <h3 className="font-semibold text-paper">Paying on a computer or another phone</h3>
+              <p className="mt-0.5 text-mist">Scan the QR code with your UPI app.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-paper">Paying on this phone</h3>
+              <p className="mt-0.5 text-mist">
+                Tap <span className="text-paper">Save QR code</span>. Open your UPI app, tap <span className="text-paper">Scan</span>, tap the gallery icon and choose the saved QR.
+                {upiId && <> Or copy the UPI ID below and choose <span className="text-paper">Pay to UPI ID</span> in your app.</>}
+              </p>
+            </div>
+          </div>
         )}
         {upiId && (
           <dl className="grid gap-1 text-sm">
@@ -323,7 +377,7 @@ function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: D
             <dd className="flex flex-wrap items-center gap-2">
               <span className="select-all break-all font-semibold text-paper">{upiId}</span>
               <Button type="button" size="sm" variant="subtle" onClick={copy}>
-                <Copy className="size-3.5" aria-hidden /> Copy
+                <Copy className="size-3.5" aria-hidden /> Copy UPI ID
               </Button>
             </dd>
             <dt className="mt-2 text-steel">Name shown in your app</dt>
@@ -336,7 +390,7 @@ function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: D
           </p>
         )}
       </div>
-      <figure className="mx-auto w-44 shrink-0 sm:w-48">
+      <figure className="mx-auto w-52 shrink-0 sm:w-48">
         {ready ? (
           <div className="aspect-square overflow-hidden rounded-xl bg-white p-1.5">
             {qr ? (
@@ -355,6 +409,11 @@ function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: D
           </div>
         )}
         <figcaption className="mt-2 text-center text-xs text-steel">{ready ? "Scan with any UPI app" : "Payment QR code"}</figcaption>
+        {qr && (
+          <Button type="button" variant="outline" size="sm" className="mt-3 w-full" loading={saving} onClick={saveQr}>
+            <ImageDown className="size-4" aria-hidden /> Save QR code
+          </Button>
+        )}
       </figure>
     </div>
   );
