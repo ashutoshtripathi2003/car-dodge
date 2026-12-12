@@ -623,3 +623,139 @@ describe('admin views and pool tools', () => {
     await asAuction((c) => rpc(c, 'auction_end', [auction]));
   });
 });
+
+describe('category draw auction (chits, garage, average last player)', () => {
+  const ctx = {};
+  before(async () => {
+    // Only this suite's four teams take part.
+    ctx.others = await asSuper((c) => c.query('update public.teams set is_active = false where is_active returning id').then((r) => r.rows.map((x) => x.id)));
+    ctx.teams = [];
+    for (const n of ['Draw Alpha', 'Draw Bravo', 'Draw Charlie', 'Draw Delta']) ctx.teams.push(await makeTeam(n, 20000));
+    ctx.auction = await asAuction((c) => c.query(`insert into public.auctions (name) values ('Draw Format Auction') returning id`).then((r) => r.rows[0].id));
+    ctx.horse = await asAuction((c) => c.query(`insert into public.player_categories (name, base_price) values ('Black Horse Test', 300) returning id`).then((r) => r.rows[0].id));
+    ctx.other = await asAuction((c) => c.query(`insert into public.player_categories (name, base_price) values ('Other Set Test', 500) returning id`).then((r) => r.rows[0].id));
+    ctx.horsePlayers = [];
+    for (let i = 0; i < 4; i++) ctx.horsePlayers.push(await approvedEligiblePlayer());
+    await asAuction((c) => rpc(c, 'auction_add_to_pool', [ctx.auction, ctx.horsePlayers, ctx.horse, null]));
+    await asAuction(async (c) => rpc(c, 'auction_add_to_pool', [ctx.auction, [await approvedEligiblePlayer()], ctx.other, null]));
+  });
+  after(async () => {
+    await asSuper((c) => c.query('update public.teams set is_active = false where id = any($1::uuid[])', [ctx.teams]));
+    await asSuper((c) => c.query('update public.teams set is_active = true where id = any($1::uuid[])', [ctx.others]));
+  });
+
+  const state = () => asAuction((c) => rpc(c, 'get_auction_state', [ctx.auction]));
+  const lot = (id) => asSuper((c) => c.query('select * from public.auction_lots where id = $1', [id]).then((r) => r.rows[0]));
+  const [A, B, C, D] = [0, 1, 2, 3];
+  const team = (i) => ctx.teams[i];
+
+  test('the format is chosen before the auction starts', async () => {
+    await asAuction((c) => c.query(`update public.auctions set format = 'category_draw' where id = $1`, [ctx.auction]));
+    await asAuction((c) => rpc(c, 'auction_start', [ctx.auction]));
+    await expectError(asAuction((c) => c.query(`update public.auctions set format = 'queue' where id = $1`, [ctx.auction])), /only be changed before/);
+    await expectError(asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction])), /put a category on the board/);
+    await expectError(asRegistration((c) => rpc(c, 'auction_set_category', [ctx.auction, ctx.horse])), /KPL_FORBIDDEN/);
+  });
+
+  test('a category goes on the board and chits are drawn only from it', async () => {
+    await asAuction((c) => rpc(c, 'auction_set_category', [ctx.auction, ctx.horse]));
+    let s = await state();
+    assert.equal(s.board.category.id, ctx.horse);
+    assert.equal(s.board.lots.length, 4);
+    assert.equal(s.board.open_teams.length, 4);
+    assert.equal(s.board.cap, 1);
+    assert.equal(s.board.last_player, null);
+    assert.equal(s.categories.find((x) => x.id === ctx.horse).total, 4);
+
+    ctx.first = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    s = await state();
+    assert.equal(s.current.lot.id, ctx.first);
+    assert.equal(s.current.lot.category_id, ctx.horse);
+    assert.equal(s.events[0].event_type, 'chit_drawn');
+    assert.equal(s.events[0].data.candidates.length, 4);
+    assert.equal(s.events[0].data.garage, false);
+    await expectError(asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction])), /finish the current player first/);
+    await asAuction((c) => rpc(c, 'auction_place_bid', [ctx.first, team(A), 300, null]));
+    await asAuction((c) => rpc(c, 'auction_confirm_sale', [ctx.first, 300, team(A)]));
+  });
+
+  test('each team takes one player per category; a player with no bids goes to the garage', async () => {
+    ctx.second = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    await expectError(asAuction((c) => rpc(c, 'auction_place_bid', [ctx.second, team(A), 300, null])), /KPL_CATEGORY_LIMIT/);
+    const s = await state();
+    assert.equal(s.teams.find((t) => t.id === team(A)).category_full, true);
+    await asAuction((c) => rpc(c, 'auction_mark_unsold', [ctx.second]));
+
+    // The garage waits until the rest of the category has been auctioned.
+    ctx.third = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    assert.notEqual(ctx.third, ctx.second);
+    assert.equal((await lot(ctx.second)).status, 'unsold');
+    await asAuction((c) => rpc(c, 'auction_place_bid', [ctx.third, team(B), 300, null]));
+    await asAuction((c) => rpc(c, 'auction_place_bid', [ctx.third, team(C), 1300, 300]));
+    await asAuction((c) => rpc(c, 'auction_place_bid', [ctx.third, team(B), 2300, 1300]));
+    await asAuction((c) => rpc(c, 'auction_confirm_sale', [ctx.third, 2300, team(B)]));
+
+    ctx.fourth = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    assert.ok(![ctx.first, ctx.second, ctx.third].includes(ctx.fourth));
+    await asAuction((c) => rpc(c, 'auction_mark_unsold', [ctx.fourth]));
+  });
+
+  test('garage players come back for bidding, round after round', async () => {
+    const drawn = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    assert.ok([ctx.second, ctx.fourth].includes(drawn));
+    const s = await state();
+    assert.equal(s.events[0].data.garage, true);
+    assert.equal(s.current.lot.round, 2);
+    await asAuction((c) => rpc(c, 'auction_place_bid', [drawn, team(C), 300, null]));
+    await asAuction((c) => rpc(c, 'auction_confirm_sale', [drawn, 300, team(C)]));
+    ctx.last = drawn === ctx.second ? ctx.fourth : ctx.second;
+  });
+
+  test('the last player goes to the last team at the average price', async () => {
+    await expectError(asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction])), /give the last player at the average price/);
+    let s = await state();
+    const average = Math.round((300 + 2300 + 300) / 3);
+    assert.equal(s.board.average, average);
+    assert.equal(s.board.last_player.lot_id, ctx.last);
+    assert.equal(s.board.last_player.team_id, team(D));
+    assert.equal(s.board.last_player.price, average);
+
+    await expectError(asAuction((c) => rpc(c, 'auction_assign_lot', [ctx.last, team(C), average, null])), /KPL_CATEGORY_LIMIT/);
+    await expectError(asRegistration((c) => rpc(c, 'auction_assign_lot', [ctx.last, team(D), average, null])), /KPL_FORBIDDEN/);
+    await expectError(asAuction((c) => rpc(c, 'auction_assign_lot', [ctx.last, team(D), -1, null])), /price of 0 or more/);
+    await asAuction((c) => rpc(c, 'auction_assign_lot', [ctx.last, team(D), average, null]));
+
+    const l = await lot(ctx.last);
+    assert.equal(l.status, 'sold');
+    assert.equal(l.assigned, true);
+    assert.equal(Number(l.sold_price), average);
+    const t = await asSuper((c) => c.query('select purse_spent, players_bought from public.teams where id = $1', [team(D)]).then((r) => r.rows[0]));
+    assert.deepEqual([Number(t.purse_spent), t.players_bought], [average, 1]);
+    s = await state();
+    assert.equal(s.events[0].event_type, 'assigned');
+    assert.equal(s.events[0].data.at_average, true);
+    assert.equal(s.last_closed.assigned, true);
+    assert.equal(s.board.open_teams.length, 0);
+    assert.equal(s.categories.find((x) => x.id === ctx.horse).sold, 4);
+    // An assignment does not move the average.
+    assert.equal(s.board.average, average);
+    await expectError(asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction])), /every team already has its player/);
+  });
+
+  test('an assignment can be reversed like a sale', async () => {
+    await asSuper((c) => rpc(c, 'auction_reverse_sale', [ctx.last, 'Wrong team entered']));
+    const l = await lot(ctx.last);
+    assert.equal(l.status, 'unsold');
+    assert.equal(l.assigned, false);
+    const t = await asSuper((c) => c.query('select purse_spent, players_bought from public.teams where id = $1', [team(D)]).then((r) => r.rows[0]));
+    assert.deepEqual([Number(t.purse_spent), t.players_bought], [0, 0]);
+  });
+
+  test('the next category replaces the board, and the auction ends cleanly', async () => {
+    await asAuction((c) => rpc(c, 'auction_set_category', [ctx.auction, ctx.other]));
+    const s = await state();
+    assert.equal(s.board.category.id, ctx.other);
+    assert.equal(s.board.lots.length, 1);
+    await asAuction((c) => rpc(c, 'auction_end', [ctx.auction]));
+  });
+});

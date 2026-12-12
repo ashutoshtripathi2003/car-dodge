@@ -3,10 +3,11 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban, Shuffle, Warehouse, UserCheck } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge, LiveDot } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm";
+import { Field, Input, Select } from "@/components/ui/field";
 import { Panel, PanelHeader } from "@/components/ui/misc";
 import { cn } from "@/components/ui/cn";
 import { TeamCrest } from "@/components/public/team-crest";
@@ -14,11 +15,12 @@ import { useAuctionRoom, useCountdown, usePlayerPhoto } from "@/components/admin
 import { getBrowserClient } from "@/lib/supabase/client";
 import { formatMoney, formatTime, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
-import { roomCommand, type RoomCommand, type RoomState, type RoomTeam } from "../../actions";
+import { roomCommand, type BoardLot, type RoomBoard, type RoomCommand, type RoomState, type RoomTeam } from "../../actions";
 
 type Pending =
   | { kind: "sell" } | { kind: "unsold" } | { kind: "undo" } | { kind: "withdraw" } | { kind: "end" }
-  | { kind: "open"; lot: string; name: string } | { kind: "reauction"; lot: string; name: string };
+  | { kind: "open"; lot: string; name: string } | { kind: "reauction"; lot: string; name: string }
+  | { kind: "last" } | { kind: "assign"; lot: BoardLot };
 
 export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: string; name: string; canManagePool: boolean }) {
   const { state, error, refresh, serverNow, stale, realtime } = useAuctionRoom(auctionId);
@@ -33,6 +35,8 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
   const status = state?.auction.status;
   const running = status === "live" || status === "paused";
   const live = status === "live";
+  const draw = state?.auction.format === "category_draw";
+  const board = state?.board ?? null;
   const leader = lot?.current_team_id ? state!.teams.find((t) => t.id === lot.current_team_id) : null;
   // Keep the bid amount in step with the server: reset it when the minimum moves.
   const minNext = cur?.min_next_bid ?? null;
@@ -62,6 +66,7 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
     if (!live) return "Auction paused";
     if (clockOut) return "Clock has run out";
     if (lot.current_team_id === t.id) return "Highest bidder";
+    if (t.category_full) return draw ? "Already has a player from this category" : "Category quota reached";
     if (t.players_bought >= t.squad_limit) return "Squad full";
     if (bidAmount > t.max_bid) return `Can bid up to ${formatMoney(t.max_bid, sym)}`;
     return null;
@@ -94,6 +99,11 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
       </div>
       {error && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
 
+      {draw && (
+        <CategoryBar state={state} disabled={busy || !running || Boolean(cur)} sym={sym}
+          onPick={(id) => send({ cmd: "set_category", auction: auctionId, category: id }, undefined)} />
+      )}
+
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
         {/* Spotlight */}
         <Panel className="overflow-hidden">
@@ -125,17 +135,21 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.short_name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
-                  <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}><UserX className="size-4" aria-hidden /> Unsold</Button>
+                  <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}>{draw ? <><Warehouse className="size-4" aria-hidden /> Send to garage</> : <><UserX className="size-4" aria-hidden /> Unsold</>}</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid === null} onClick={() => setPending({ kind: "undo" })}><Undo2 className="size-4" aria-hidden /> Undo last bid</Button>
                   <Button variant="ghost" disabled={busy || !live} onClick={() => send({ cmd: "reset_timer", auction: auctionId }, "Clock restarted.")}><Timer className="size-4" aria-hidden /> Restart clock</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "withdraw" })}><Ban className="size-4" aria-hidden /> Withdraw</Button>
                 </div>
               </div>
             </div>
+          ) : draw ? (
+            <DrawSpotlight state={state} sym={sym} busy={busy}
+              onDraw={() => send({ cmd: "draw", auction: auctionId })}
+              onGiveLast={() => setPending({ kind: "last" })} />
           ) : (
             <EmptySpotlight state={state} sym={sym} />
           )}
-          {running && (
+          {running && !draw && (
             <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
               <Button variant="ghost" size="sm" disabled={busy || !live || lot?.current_bid != null} onClick={() => send({ cmd: "previous", auction: auctionId })}><ChevronLeft className="size-4" aria-hidden /> Previous player</Button>
               <Button variant={cur ? "subtle" : "gold"} size={cur ? "sm" : "lg"} disabled={busy || !live || lot?.current_bid != null || !state.counts.queued} onClick={() => send({ cmd: "next", auction: auctionId })}>
@@ -192,6 +206,10 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
             {!cur?.bids.length && <li className="px-5 py-4 text-steel">No bids yet.</li>}
           </ol>
         </Panel>
+        {draw ? (
+          <BoardPanel board={board} sym={sym} disabled={busy || !running}
+            onAssign={(l) => setPending({ kind: "assign", lot: l })} />
+        ) : (
         <Panel>
           <PanelHeader title="Up next" description={`${state.counts.queued} queued`} />
           <ol className="max-h-80 divide-y divide-line/60 overflow-auto text-sm">
@@ -207,13 +225,14 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
           <UnsoldList auctionId={auctionId} count={state.counts.unsold} disabled={busy || !live || lot?.current_bid != null}
             onOpen={(l) => setPending({ kind: "open", lot: l.id, name: l.name })} onRequeue={(l) => setPending({ kind: "reauction", lot: l.id, name: l.name })} />
         </Panel>
+        )}
         <Panel>
           <PanelHeader title="Activity" />
           <ol className="max-h-80 divide-y divide-line/60 overflow-auto text-sm">
             {state.events.map((e) => (
               <li key={e.id} className="flex gap-3 px-5 py-2">
                 <time className="w-16 shrink-0 text-xs text-steel">{formatTime(e.created_at)}</time>
-                <span className={cn(e.event_type === "sold" && "font-semibold text-success", e.event_type === "unsold" && "text-danger")}>{e.message}</span>
+                <span className={cn((e.event_type === "sold" || e.event_type === "assigned") && "font-semibold text-success", e.event_type === "unsold" && "text-danger", (e.event_type === "chit_drawn" || e.event_type === "category_opened") && "text-gold")}>{e.message}</span>
               </li>
             ))}
           </ol>
@@ -227,10 +246,31 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
           description={`${formatMoney(lot.current_bid, sym)} comes out of ${leader.short_name}'s purse, leaving ${formatMoney(leader.purse_remaining - (lot.current_bid ?? 0), sym)}. The sale can only be reversed by a Super Admin.`}
           onConfirm={() => send({ cmd: "sell", lot: lot.id, amount: lot.current_bid!, team: leader.id }, `SOLD to ${leader.name}.`, () => setPending(null))} />
       )}
-      {pending?.kind === "unsold" && lot && (
+      {pending?.kind === "unsold" && lot && (draw ? (
+        <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" confirmLabel="Send to garage" title={`Send ${cur!.player.full_name} to the garage?`}
+          description="Nobody bid. They come back for another round after the rest of this category has been drawn."
+          onConfirm={() => send({ cmd: "unsold", lot: lot.id }, "Sent to the garage.", () => setPending(null))} />
+      ) : (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" confirmLabel="Mark unsold" title={`Mark ${cur!.player.full_name} unsold?`}
           description="They can be brought back later from the unsold list."
           onConfirm={() => send({ cmd: "unsold", lot: lot.id }, "Marked unsold.", () => setPending(null))} />
+      ))}
+      {pending?.kind === "last" && board?.last_player && (
+        <AssignDialog key="last" sym={sym} busy={busy} onClose={() => setPending(null)}
+          title={`Give ${board.last_player.player_name} to ${board.last_player.team_name}?`}
+          description={board.last_player.from_average
+            ? `One player and one team are left. The price is the average paid for the other ${board.category.name} players. It comes out of the team's purse (${formatMoney(board.last_player.purse_remaining, sym)} left).`
+            : `One player and one team are left. Nobody was bought at auction in this category, so the price starts at the base price.`}
+          teams={[{ id: board.last_player.team_id, name: board.last_player.team_name, purse_remaining: board.last_player.purse_remaining }]}
+          price={board.last_player.price} confirmLabel="Give player"
+          onConfirm={(team, price, reason) => send({ cmd: "assign", lot: board.last_player!.lot_id, team, price, reason }, `${board.last_player!.player_name} joins ${board.last_player!.team_name}.`, () => setPending(null))} />
+      )}
+      {pending?.kind === "assign" && board && (
+        <AssignDialog key={pending.lot.id} sym={sym} busy={busy} onClose={() => setPending(null)} requireReason
+          title={`Assign ${pending.lot.player.full_name} without bidding?`}
+          description="Use this only when the room agrees a team takes this player without an auction, for example a garage player nobody will bid on."
+          teams={board.open_teams} price={board.average ?? pending.lot.base_price} confirmLabel="Assign player"
+          onConfirm={(team, price, reason) => send({ cmd: "assign", lot: pending.lot.id, team, price, reason }, "Player assigned.", () => setPending(null))} />
       )}
       {pending?.kind === "undo" && lot && (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" requireReason reasonLabel="Reason (kept in the audit log)" confirmLabel="Undo bid"
@@ -295,7 +335,7 @@ function EmptySpotlight({ state, sym }: { state: RoomState; sym: string }) {
     <div className="flex min-h-72 flex-col items-center justify-center gap-3 p-8 text-center">
       {last && (
         <p className={cn("text-lg", last.status === "sold" ? "text-success" : "text-danger")}>
-          {last.status === "sold" ? `${last.player.full_name} sold to ${last.team?.name} for ${formatMoney(last.sold_price, sym)}` : `${last.player.full_name} went unsold`}
+          {lastResult(last, sym)}
         </p>
       )}
       <p className="font-display text-3xl">
@@ -330,5 +370,167 @@ function UnsoldList({ auctionId, count, disabled, onOpen, onRequeue }: { auction
         ))}
       </ul>
     </div>
+  );
+}
+
+function lastResult(last: NonNullable<RoomState["last_closed"]>, sym: string): string {
+  if (last.status !== "sold") return `${last.player.full_name} went unsold`;
+  if (last.assigned) return `${last.player.full_name} given to ${last.team?.name} for ${formatMoney(last.sold_price, sym)}`;
+  return `${last.player.full_name} sold to ${last.team?.name} for ${formatMoney(last.sold_price, sym)}`;
+}
+
+/** The categories of a category-draw auction: put one on the board. */
+function CategoryBar({ state, disabled, sym, onPick }: { state: RoomState; disabled: boolean; sym: string; onPick: (id: string | null) => void }) {
+  const current = state.auction.current_category_id;
+  if (!state.categories.length) {
+    return <p className="rounded-lg border border-line bg-night/40 px-4 py-3 text-sm text-steel">No players in this auction have a category. Give each player a category in the pool so they can be drawn category by category.</p>;
+  }
+  return (
+    <nav aria-label="Categories" className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-sm text-steel">Category on the board</span>
+      {state.categories.map((c) => {
+        const active = c.id === current;
+        const done = c.left === 0;
+        return (
+          <button key={c.id} type="button" disabled={disabled || active} aria-pressed={active} onClick={() => onPick(c.id)}
+            className={cn("inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition disabled:cursor-not-allowed",
+              active ? "border-transparent font-semibold text-ink" : "border-line bg-night/40 text-mist hover:border-gold/60 disabled:opacity-60",
+              done && !active && "opacity-50")}
+            style={active ? { background: c.color } : undefined}>
+            {!active && <span className="size-2.5 rounded-full" style={{ background: c.color }} aria-hidden />}
+            {c.name}
+            <span className={cn("tabular text-xs", active ? "text-ink/70" : "text-steel")}>{formatMoney(c.base_price, sym)}, {c.sold}/{c.total} sold</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Spotlight of a category-draw auction between players: the chit bowl. */
+function DrawSpotlight({ state, sym, busy, onDraw, onGiveLast }: { state: RoomState; sym: string; busy: boolean; onDraw: () => void; onGiveLast: () => void }) {
+  const s = state.auction.status;
+  const board = state.board;
+  const last = state.last_closed;
+  if (s !== "live" && s !== "paused") return <EmptySpotlight state={state} sym={sym} />;
+  const bowl = board?.lots.filter((l) => l.status === "queued").length ?? 0;
+  const garage = board?.lots.filter((l) => l.status === "unsold").length ?? 0;
+  const openTeams = board?.open_teams.length ?? 0;
+  return (
+    <div className="flex min-h-72 flex-col items-center justify-center gap-4 p-8 text-center">
+      {last && <p className={cn("text-lg", last.status === "sold" ? "text-success" : "text-danger")}>{lastResult(last, sym)}</p>}
+      {!board ? (
+        <>
+          <p className="font-display text-3xl">Put a category on the board</p>
+          <p className="max-w-md text-sm text-steel">Pick a category above. Its players appear on the big screen, then you draw chits one by one.</p>
+        </>
+      ) : board.last_player ? (
+        <>
+          <p className="font-display text-3xl">One player, one team</p>
+          <p className="max-w-lg text-mist">
+            {board.last_player.player_name} goes to {board.last_player.team_name} for {formatMoney(board.last_player.price, sym)}
+            {board.last_player.from_average ? `, the average paid for the other ${board.category.name} players.` : ", the base price (no one in this category was bought at auction)."}
+          </p>
+          <Button size="lg" disabled={busy || s !== "live"} onClick={onGiveLast}><UserCheck className="size-5" aria-hidden /> Give to {board.last_player.team_name} for {formatMoney(board.last_player.price, sym)}</Button>
+        </>
+      ) : bowl + garage === 0 || openTeams === 0 ? (
+        <>
+          <p className="font-display text-3xl">{board.category.name} is complete</p>
+          <p className="max-w-md text-sm text-steel">{openTeams === 0 ? "Every team has its player from this category." : "No players are left in this category."} Pick the next category above.</p>
+        </>
+      ) : (
+        <>
+          <p className="font-display text-3xl">{bowl ? `${bowl} chit${bowl === 1 ? "" : "s"} in the bowl` : `Garage round: ${garage} player${garage === 1 ? "" : "s"}`}</p>
+          <p className="max-w-md text-sm text-steel">
+            {bowl ? `Draw a chit to bring a ${board.category.name} player to the block.${garage ? ` ${garage} in the garage come back after the bowl is empty.` : ""}` : "Everyone unsold comes back. Draw a chit to auction them again."}
+          </p>
+          <Button size="lg" variant="gold" disabled={busy || s !== "live"} onClick={onDraw}><Shuffle className="size-5" aria-hidden /> {bowl ? "Draw a chit" : "Draw from the garage"}</Button>
+          {s === "paused" && <p className="text-sm text-gold">Resume the auction to draw.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+const BOARD_STATUS: Record<BoardLot["status"], { text: string; tone: "info" | "ember" | "success" | "danger" }> = {
+  queued: { text: "In the bowl", tone: "info" },
+  live: { text: "On the block", tone: "ember" },
+  sold: { text: "Sold", tone: "success" },
+  unsold: { text: "Garage", tone: "danger" },
+};
+
+function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | null; sym: string; disabled: boolean; onAssign: (l: BoardLot) => void }) {
+  if (!board) {
+    return (
+      <Panel>
+        <PanelHeader title="Category board" />
+        <p className="px-5 py-4 text-sm text-steel">No category on the board yet.</p>
+      </Panel>
+    );
+  }
+  return (
+    <Panel>
+      <PanelHeader title={board.category.name}
+        description={`Base ${formatMoney(board.category.base_price, sym)}. ${board.cap === 1 ? "One player per team." : board.cap ? `Up to ${board.cap} per team.` : ""}${board.average !== null ? ` Average so far ${formatMoney(board.average, sym)}.` : ""}`} />
+      <ul className="max-h-80 divide-y divide-line/60 overflow-auto text-sm">
+        {board.lots.map((l) => {
+          const st = BOARD_STATUS[l.status];
+          return (
+            <li key={l.id} className="flex items-center gap-3 px-5 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{l.player.full_name}</span>
+                {l.status === "sold" && l.team && (
+                  <span className="flex items-center gap-1.5 text-xs text-steel">
+                    <span className="size-2 rounded-full" style={{ background: l.team.primary_color }} aria-hidden />
+                    {l.team.short_name}, {formatMoney(l.sold_price, sym)}{l.assigned && " (given at average)"}
+                  </span>
+                )}
+                {l.status === "unsold" && <span className="block text-xs text-steel">Round {l.round} went unsold</span>}
+              </span>
+              <Badge tone={st.tone}>{st.text}</Badge>
+              {(l.status === "unsold" || l.status === "queued") && board.open_teams.length > 0 && !board.last_player && (
+                <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onAssign(l)} aria-label={`Assign ${l.player.full_name} without bidding`}>Assign</Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="border-t border-line px-5 py-3 text-sm">
+        {board.open_teams.length ? (
+          <p className="text-steel">Still need a {board.category.name} player: <span className="text-mist">{board.open_teams.map((t) => t.short_name).join(", ")}</span></p>
+        ) : (
+          <p className="text-success">Every team has its {board.category.name} player.</p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function AssignDialog({ title, description, teams, price: initialPrice, sym, busy, requireReason, confirmLabel, onClose, onConfirm }: {
+  title: string; description: string; teams: { id: string; name: string; purse_remaining: number }[]; price: number; sym: string; busy: boolean;
+  requireReason?: boolean; confirmLabel: string; onClose: () => void; onConfirm: (team: string, price: number, reason: string) => void;
+}) {
+  const [team, setTeam] = useState(teams[0]?.id ?? "");
+  const [price, setPrice] = useState(String(initialPrice));
+  const amount = Number(price);
+  const chosen = teams.find((t) => t.id === team);
+  const problem = !chosen ? "Choose a team." : !Number.isInteger(amount) || amount < 0 ? "Enter the price in whole rupees." : amount > chosen.purse_remaining ? `${chosen.name} has only ${formatMoney(chosen.purse_remaining, sym)} left.` : null;
+  return (
+    <ConfirmDialog open onClose={onClose} busy={busy} title={title} description={description} requireReason={requireReason} reasonLabel="Reason (kept in the audit log)"
+      confirmLabel={problem ? confirmLabel : `${confirmLabel} for ${formatMoney(amount, sym)}`}
+      onConfirm={(reason) => { if (!problem) onConfirm(team, amount, reason); else toast.error(problem); }}>
+      <div className="space-y-4">
+        {teams.length > 1 && (
+          <Field label="Team" htmlFor="assign-team">
+            <Select id="assign-team" value={team} onChange={(e) => setTeam(e.target.value)}>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name} ({formatMoney(t.purse_remaining, sym)} left)</option>)}
+            </Select>
+          </Field>
+        )}
+        <Field label="Price" htmlFor="assign-price" error={problem && chosen ? problem : undefined} hint="Comes out of the team's purse.">
+          <Input id="assign-price" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ""))} aria-invalid={Boolean(problem && chosen)} />
+        </Field>
+      </div>
+    </ConfirmDialog>
   );
 }

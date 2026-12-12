@@ -12,6 +12,7 @@ const REVALIDATE = ["/admin/auction", "/auction"];
 // ---------------------------------------------------------------- auctions
 const auctionSchema = z.object({
   name: z.string().trim().min(2, "Enter a name").max(120),
+  format: z.enum(["queue", "category_draw"]),
   scheduled_at: z.preprocess((v) => (v ? istLocalToIso(String(v)) : null), z.string().nullable()),
 });
 
@@ -215,6 +216,9 @@ const command = z.discriminatedUnion("cmd", [
   z.object({ cmd: z.literal("unsold"), lot: id }),
   z.object({ cmd: z.literal("withdraw"), lot: id, reason: z.string().trim().min(3, "Give a reason").max(300) }),
   z.object({ cmd: z.literal("reauction"), lot: id, base_price: optMoney }),
+  z.object({ cmd: z.literal("set_category"), auction: id, category: id.nullable() }),
+  z.object({ cmd: z.literal("draw"), auction: id }),
+  z.object({ cmd: z.literal("assign"), lot: id, team: id, price: money, reason: z.string().trim().max(300).optional() }),
 ]);
 export type RoomCommand = z.input<typeof command>;
 
@@ -242,6 +246,9 @@ export async function roomCommand(input: RoomCommand) {
       case "unsold": return must(await call("auction_mark_unsold", { p_lot: c.lot }));
       case "withdraw": return must(await call("auction_withdraw_lot", { p_lot: c.lot, p_reason: c.reason }));
       case "reauction": return must(await call("auction_reauction_lot", { p_lot: c.lot, p_base_price: c.base_price }));
+      case "set_category": return must(await call("auction_set_category", { p_auction: c.auction, p_category: c.category }));
+      case "draw": return must(await call("auction_draw_lot", { p_auction: c.auction }));
+      case "assign": return must(await call("auction_assign_lot", { p_lot: c.lot, p_team: c.team, p_price: c.price, p_reason: c.reason || null }));
     }
   }, { revalidate: ["/auction"] });
 }
@@ -264,6 +271,8 @@ export async function reverseSale(lotId: string, reason: string) {
 export interface RoomTeam {
   id: string; name: string; short_name: string; logo_path: string | null; primary_color: string; secondary_color: string;
   initial_purse: number; purse_spent: number; purse_remaining: number; max_bid: number; players_bought: number; squad_limit: number;
+  /** The team already has its quota from the current player's category. */
+  category_full: boolean;
 }
 export interface RoomBid { id: number; amount: number; team_id: string; created_at: string; is_cancelled: boolean; cancel_reason: string | null; team_name: string; short_name: string; primary_color: string }
 export interface RoomPlayer {
@@ -277,16 +286,44 @@ export interface RoomLot {
 }
 export interface RoomState {
   server_time: string;
-  auction: { id: string; name: string; status: "scheduled" | "live" | "paused" | "completed"; current_lot_id: string | null; timer_ends_at: string | null; paused_remaining_ms: number | null; started_at: string | null; ended_at: string | null };
+  auction: {
+    id: string; name: string; status: "scheduled" | "live" | "paused" | "completed"; current_lot_id: string | null;
+    format: AuctionFormat; current_category_id: string | null; timer_ends_at: string | null; paused_remaining_ms: number | null; started_at: string | null; ended_at: string | null };
   settings: { currency_symbol: string; allow_jump_bids: boolean; block_bids_after_timer: boolean; bid_timer_seconds: number; lot_timer_seconds: number; bid_increment_rules: { from: number; increment: number }[] };
   current: null | { lot: RoomLot; min_next_bid: number; increment: number; category: { id: string; name: string; color: string } | null; player: RoomPlayer; bids: RoomBid[] };
   teams: RoomTeam[];
+  /** The category on the board, in a category-draw auction. */
+  board: RoomBoard | null;
+  categories: { id: string; name: string; color: string; base_price: number; total: number; sold: number; left: number }[];
   counts: { total: number; queued: number; live: number; sold: number; unsold: number; withdrawn: number; total_spent: number };
   upcoming: { id: string; sequence: number; base_price: number; full_name: string; registration_id: string; playing_role: string; category: string | null }[];
   events: { id: number; event_type: string; message: string; data: Record<string, unknown>; created_at: string }[];
   last_closed: null | {
     lot_id: string; status: "sold" | "unsold"; sold_price: number | null; closed_at: string; base_price: number;
+    /** Given to the team without bidding (the last player of a category). */
+    assigned: boolean; category_id: string | null;
     player: { id: string; registration_id: string; full_name: string; playing_role: string; photo_path: string | null };
     team: { id: string; name: string; short_name: string; primary_color: string; secondary_color: string; logo_path: string | null } | null;
   };
+}
+
+export type AuctionFormat = "queue" | "category_draw";
+
+export interface BoardLot {
+  id: string; status: "queued" | "live" | "sold" | "unsold"; round: number; base_price: number; sequence: number;
+  sold_price: number | null; assigned: boolean;
+  player: { id: string; registration_id: string; full_name: string; photo_path: string | null; playing_role: string | null };
+  team: { id: string; name: string; short_name: string; primary_color: string; logo_path: string | null } | null;
+}
+export interface RoomBoard {
+  category: { id: string; name: string; color: string; base_price: number; description: string | null };
+  /** Players each team may take from this category. */
+  cap: number | null;
+  /** Average price paid at auction in this category so far. */
+  average: number | null;
+  lots: BoardLot[];
+  /** Teams that can still take a player from this category. */
+  open_teams: { id: string; name: string; short_name: string; primary_color: string; logo_path: string | null; purse_remaining: number }[];
+  /** Set when one player and one team are left: give the player at the average price. */
+  last_player: null | { lot_id: string; player_name: string; team_id: string; team_name: string; price: number; from_average: boolean; purse_remaining: number };
 }

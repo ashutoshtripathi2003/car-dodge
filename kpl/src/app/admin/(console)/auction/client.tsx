@@ -11,10 +11,24 @@ import { Field, Input } from "@/components/ui/field";
 import { formatMoney, isoToIstLocal } from "@/lib/format";
 import { deleteAuction, deleteCategory, saveAuction, saveCategory } from "./actions";
 
-export function AuctionButton({ auction }: { auction?: { id: string; name: string; scheduled_at: string | null; status: string } }) {
+const FORMATS = [
+  {
+    value: "category_draw",
+    title: "Category draw (KPL format)",
+    text: "Put a category on the board and draw chits. Players with no bids go to the garage and come back later. Each team takes one player per category, and the last player goes to the last team at the average price.",
+  },
+  { value: "queue", title: "Queue", text: "Players come up one after another in pool order." },
+] as const;
+
+export function AuctionButton({ auction }: { auction?: { id: string; name: string; scheduled_at: string | null; status: string; format: string } }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [v, setV] = useState({ name: auction?.name ?? "KPL 2027 Player Auction", scheduled_at: isoToIstLocal(auction?.scheduled_at) || "" });
+  const [v, setV] = useState({
+    name: auction?.name ?? "KPL 2027 Player Auction",
+    scheduled_at: isoToIstLocal(auction?.scheduled_at) || "",
+    format: auction?.format ?? "category_draw",
+  });
+  const formatLocked = Boolean(auction && auction.status !== "scheduled");
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, start] = useTransition();
@@ -38,6 +52,21 @@ export function AuctionButton({ auction }: { auction?: { id: string; name: strin
         }}>
           <Field label="Name" htmlFor="auc-name" error={errors.name}><Input id="auc-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
           <Field label="Date and time (IST)" htmlFor="auc-when" hint="Optional. Shown on the dashboard."><Input id="auc-when" type="datetime-local" value={v.scheduled_at} onChange={(e) => setV({ ...v, scheduled_at: e.target.value })} /></Field>
+          <fieldset disabled={formatLocked}>
+            <legend className="mb-2 text-sm font-medium text-mist">How players come up</legend>
+            <div className="grid gap-2">
+              {FORMATS.map((f) => (
+                <label key={f.value} className="flex cursor-pointer gap-3 rounded-xl border border-line p-3 has-[:checked]:border-gold has-[:checked]:bg-gold/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70">
+                  <input type="radio" name="auc-format" value={f.value} checked={v.format === f.value} onChange={() => setV({ ...v, format: f.value })} className="mt-1 accent-[var(--color-gold)]" />
+                  <span>
+                    <span className="block font-semibold text-paper">{f.title}</span>
+                    <span className="mt-0.5 block text-sm text-steel">{f.text}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {formatLocked && <p className="mt-2 text-xs text-steel">The format can only be changed before the auction starts.</p>}
+          </fieldset>
         </form>
       </Dialog>
       {auction && (

@@ -148,6 +148,24 @@ Then run the browser tests against staging. See the README.
 - Do a full rehearsal on staging with the real teams, pool and projector.
 - Check **Settings → Auction rules**: timer, increments, squad sizes and purse.
 
+**Setting up the KPL draw**
+
+New auctions use the **Category draw (KPL format)**. You can switch an auction to **Queue** under **Edit details** until it starts.
+
+1. Under **Auctions and pool → Categories**, add each category (for example Black Horse) with its base price. Set **Maximum per team** to 1, or leave it empty: in a draw auction each team takes one player per category unless you set a different number.
+2. Add players to the pool and choose their category. A player with no category is never drawn.
+
+**Running the draw**
+
+1. Press **Start auction**, then pick a category in the **Category on the board** row. The big screen shows that category's players, the base price, and the teams that still need a player from it.
+2. Press **Draw a chit**. The server picks a player at random, and the big screen shuffles the names before showing who was drawn. The pick cannot be steered from the room.
+3. Take bids as usual and press **Sell**. A team that already has its player from this category cannot bid again.
+4. If nobody bids, press **Send to garage**. Garage players come back after everyone else in the category has been drawn, and you draw them again from the garage, round after round.
+5. When one player and one team are left, the room shows **Give to (team) for (price)**. The price is the average of what the other teams paid at auction in this category, rounded to the rupee. You can change the price in the confirmation before giving the player.
+6. When the category is complete, pick the next category.
+
+If the room agrees that a team takes a garage player without bidding, use **Assign** next to that player on the category board. It asks for a team, a price and a reason, which goes in the audit log.
+
 **Backups**
 
 Take a backup just before the auction starts and again just after it ends. Use the database connection string from Supabase → Project Settings → Database:
