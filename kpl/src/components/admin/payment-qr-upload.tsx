@@ -1,47 +1,35 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QrCode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { publicStorageUrl } from "@/lib/env";
+import { parseUpiQr, readQrImage, readUpiQrFromUrl, type UpiQr } from "@/lib/upi-qr";
 import { uploadPublicMedia } from "./media-upload";
 
-export interface QrDetails {
-  upiId: string;
-  payee: string | null;
-}
+export type QrDetails = Pick<UpiQr, "upiId" | "payee">;
 
-/** Read a QR code from an image in the browser. Large photos are scaled down first. */
-async function readQr(file: File): Promise<string | null> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-  const w = Math.round(bitmap.width * scale);
-  const h = Math.round(bitmap.height * scale);
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  const { default: jsQR } = await import("jsqr");
-  const result = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" });
-  return result?.data ?? null;
-}
-
-/** "upi://pay?pa=name@bank&pn=Payee" -> { upiId, payee }. Anything else -> null. */
-export function parseUpi(text: string): QrDetails | null {
-  if (!/^upi:\/\/pay\?/i.test(text.trim())) return null;
-  const params = new URLSearchParams(text.trim().replace(/^upi:\/\/pay\?/i, ""));
-  const upiId = params.get("pa")?.trim();
-  if (!upiId || !/^[A-Za-z0-9._-]{2,200}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(upiId)) return null;
-  const payee = params.get("pn")?.trim().slice(0, 60) || null;
-  return { upiId, payee };
-}
+type Reading = { url: string; qr: UpiQr | null };
 
 export function PaymentQrUpload({ value, onChange }: { value: string | null; onChange: (path: string | null, found?: QrDetails) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const url = publicStorageUrl(value);
+  // What the saved or newly uploaded QR says, read the same way the
+  // registration page reads it, so the status here matches what players get.
+  const [reading, setReading] = useState<Reading | null>(null);
+  useEffect(() => {
+    if (!url || reading?.url === url) return;
+    let live = true;
+    readUpiQrFromUrl(url).then((qr) => {
+      if (live) setReading({ url, qr });
+    });
+    return () => {
+      live = false;
+    };
+  }, [url, reading?.url]);
+  const current = url && reading?.url === url ? reading : null;
 
   async function pick(file?: File) {
     if (!file) return;
@@ -49,19 +37,22 @@ export function PaymentQrUpload({ value, onChange }: { value: string | null; onC
     try {
       let text: string | null = null;
       try {
-        text = await readQr(file);
+        text = await readQrImage(file);
       } catch {
         text = null;
       }
-      const found = text ? parseUpi(text) : null;
+      const found = text ? parseUpiQr(text) : null;
       if (text && !found) {
         toast.error("This QR code is not a UPI payment code. Use the QR from your bank or UPI app's \"receive money\" screen.");
         return;
       }
       const path = await uploadPublicMedia("site", file);
-      onChange(path, found ?? undefined);
-      if (found) toast.success(`QR code added. It pays ${found.upiId}. Save the rules to publish it.`);
-      else toast.warning("QR code added, but it could not be read here. Check that it scans in a UPI app, and type the UPI ID below. Save the rules to publish it.");
+      const newUrl = publicStorageUrl(path);
+      if (newUrl) setReading({ url: newUrl, qr: found });
+      onChange(path, found ? { upiId: found.upiId, payee: found.payee } : undefined);
+      if (!found) toast.warning("QR code added, but it could not be read here. Check that it scans in a UPI app, and type the UPI ID below. Save the rules to publish it.");
+      else if (found.business) toast.success(`Business QR added. It pays ${found.upiId}, and phones get a "Pay with a UPI app" button. Save the rules to publish it.`);
+      else toast.success(`QR code added. It pays ${found.upiId}. Save the rules to publish it.`);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -89,8 +80,27 @@ export function PaymentQrUpload({ value, onChange }: { value: string | null; onC
           )}
         </div>
         <p className="text-xs text-steel">A screenshot or photo of the QR, JPG, PNG or WebP up to 8 MB</p>
+        {url && <QrStatus reading={current} />}
       </div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
     </div>
+  );
+}
+
+function QrStatus({ reading }: { reading: Reading | null }) {
+  if (!reading) return <p className="text-xs text-steel">Reading the QR code…</p>;
+  if (!reading.qr)
+    return <p className="text-xs text-ember">This QR code could not be read. Upload a clearer screenshot, or players can only scan it.</p>;
+  if (reading.qr.business)
+    return (
+      <p className="text-xs text-success">
+        Business UPI QR. Players on phones get a &ldquo;Pay with a UPI app&rdquo; button with the fee filled in.
+      </p>
+    );
+  return (
+    <p className="max-w-md text-xs text-steel">
+      Personal UPI QR. Players scan it or pay to the UPI ID. UPI apps decline website payment buttons for personal UPI IDs, so upload a business UPI QR
+      (Google Pay for Business, PhonePe Business, Paytm for Business or your bank) to add a &ldquo;Pay with a UPI app&rdquo; button.
+    </p>
   );
 }

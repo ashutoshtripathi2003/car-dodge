@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Download, FileText, ImageDown, ImageUp, Loader2, QrCode, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, Download, FileText, ImageDown, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
@@ -10,6 +10,7 @@ import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { downloadAcknowledgement } from "@/lib/ack-pdf";
 import { shrinkImage } from "@/lib/shrink-image";
+import { readUpiQrFromUrl, upiPayLink } from "@/lib/upi-qr";
 import { TSHIRT_SIZES } from "@/lib/labels";
 import { registrationSchema, UPLOAD_RULES } from "@/lib/validation";
 import { requestUploadUrl, submitRegistration } from "./actions";
@@ -46,7 +47,7 @@ type Details = typeof emptyDetails;
  */
 export function upiQrText(upiId: string, payeeName: string) {
   const q = new URLSearchParams({ pa: upiId, pn: payeeName, cu: "INR" });
-  return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
+  return `upi://pay?${q.toString().replace(/\+/g, "%20").replace(/%40/g, "@")}`;
 }
 
 export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
@@ -278,6 +279,20 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
   const upiId = setup.upiId;
   const [generated, setGenerated] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The "Pay with a UPI app" button needs a business QR (see lib/upi-qr), so the
+  // committee's uploaded QR is read here, the same way Settings reads it.
+  const [payLink, setPayLink] = useState<string | null>(null);
+  const [noApp, setNoApp] = useState(false);
+  useEffect(() => {
+    if (!setup.qrUrl) return;
+    let live = true;
+    readUpiQrFromUrl(setup.qrUrl).then((qr) => {
+      if (live) setPayLink(upiPayLink(qr, setup.fee));
+    });
+    return () => {
+      live = false;
+    };
+  }, [setup.qrUrl, setup.fee]);
   useEffect(() => {
     // Generate a QR only when the committee has not uploaded its own.
     if (!upiId || setup.qrUrl) return;
@@ -297,6 +312,16 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
   const fee = setup.fee.toLocaleString("en-IN");
   const qr = setup.qrUrl ?? generated;
   const ready = Boolean(setup.qrUrl || upiId);
+
+  // If the page is still showing a few seconds after the tap, no UPI app opened
+  // (no app installed, or an in-app browser that cannot open one).
+  function openedApp() {
+    setNoApp(false);
+    const timer = setTimeout(() => {
+      if (document.visibilityState === "visible") setNoApp(true);
+    }, 2500);
+    document.addEventListener("visibilitychange", () => clearTimeout(timer), { once: true });
+  }
 
   async function copy() {
     if (!upiId) return;
@@ -356,6 +381,18 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
             You can fill in your details now and submit once it appears.
           </p>
         )}
+        {payLink && (
+          <div className="space-y-2 sm:hidden">
+            <a href={payLink} onClick={openedApp} className={buttonClass("gold", "lg", "w-full")}>
+              <Smartphone className="size-4" aria-hidden /> Pay ₹{fee} with a UPI app
+            </a>
+            {noApp && (
+              <p role="status" className="text-sm text-mist">
+                No UPI app opened? Open this page in Chrome or Safari and try again, or use Save QR code below.
+              </p>
+            )}
+          </div>
+        )}
         {ready && (
           <div className="space-y-3 text-sm">
             <div>
@@ -363,7 +400,7 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
               <p className="mt-0.5 text-mist">Scan the QR code with your UPI app.</p>
             </div>
             <div>
-              <h3 className="font-semibold text-paper">Paying on this phone</h3>
+              <h3 className="font-semibold text-paper">{payLink ? "Or, on this phone" : "Paying on this phone"}</h3>
               <p className="mt-0.5 text-mist">
                 Tap <span className="text-paper">Save QR code</span>. Open your UPI app, tap <span className="text-paper">Scan</span>, tap the gallery icon and choose the saved QR.
                 {upiId && <> Or copy the UPI ID below and choose <span className="text-paper">Pay to UPI ID</span> in your app.</>}
