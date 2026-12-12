@@ -112,7 +112,7 @@ function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number 
         </div>
         <motion.h1 key={lot.id} initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.1 }}
           className="mt-[1.2vh] font-display text-[10vh] font-black leading-[0.92] tracking-tight [text-wrap:balance]">{player.full_name}</motion.h1>
-        <p className="mt-[1.4vh] font-display text-[3.6vh] font-semibold text-gold-light">{label(player.playing_role)}</p>
+        {player.playing_role && <p className="mt-[1.4vh] font-display text-[3.6vh] font-semibold text-gold-light">{label(player.playing_role)}</p>}
         <dl className="mt-[2.4vh] flex flex-wrap gap-x-[2.6vw] gap-y-[1.4vh]">
           {facts.map(([v, k]) => (
             <div key={k}><dt className="text-[1.7vh] text-steel">{k}</dt><dd className="font-display text-[3vh] font-semibold">{v}</dd></div>

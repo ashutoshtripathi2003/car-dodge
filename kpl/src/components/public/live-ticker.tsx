@@ -52,8 +52,7 @@ export function LiveTicker({ currency }: { currency: string }) {
           <div className="min-w-0 flex-1">
             <p className="font-display text-4xl font-black leading-none">{live.full_name}</p>
             <p className="mt-1 text-mist">
-              {label(live.playing_role)}
-              {live.category ? `, ${live.category}` : ""}
+              {[live.playing_role && label(live.playing_role), live.category].filter(Boolean).join(", ")}
             </p>
           </div>
           <div className="text-right">

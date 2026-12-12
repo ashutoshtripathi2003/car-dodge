@@ -68,11 +68,20 @@ one database that every module reads from and writes to.
   (name, role, styles, photo) of players who are in a squad.
 * **Registration** goes through the `submit_registration` RPC, called only by
   the server (service role) after zod validation, rate limiting and upload
-  verification. Duplicate prevention: unique normalised mobile, unique email,
-  unique (name, date of birth) and a unique client submission token
+  verification. Duplicate prevention: unique (name, flat number), a unique
+  12-digit UPI reference (UTR) and a unique client submission token
   (protects against double-clicks and retries).
-* **Status checks** need Registration ID **and** the registered mobile number
-  **and** date of birth; responses reveal only name, status and dates.
+* **Payments** are UPI transfers identified by their UTR. New registrations
+  start as `payment_status = 'pending'`; only `review_players` can change it
+  (`set_payment_status`, audited), and a trigger refuses approval unless the
+  payment is `verified` or `offline`. Bank statements are matched on the
+  server and never stored. Payment screenshots sit in the private
+  `player-documents` bucket.
+* **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
+  trigger on `teams` under an advisory lock.
+* **Status checks** need Registration ID **and** flat number; responses reveal
+  only name, jersey name, size, registration and payment status, and dates.
+  The flat number and UTR are never echoed.
 * **Documents** live in private buckets. Admins receive short-lived signed URLs.
 * **Audit log** (`audit_logs`) is append-only (a trigger blocks UPDATE/DELETE
   for every role). Every privileged RPC and server action writes to it.

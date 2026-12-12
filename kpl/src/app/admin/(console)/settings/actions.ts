@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
-import { auctionSettingsSchema } from "@/lib/validation";
+import { auctionSettingsSchema, siteRegistrationSchema } from "@/lib/validation";
 import { istLocalToIso } from "@/lib/format";
 
 const opt = (max: number) => z.preprocess((v) => (typeof v === "string" && !v.trim() ? null : v), z.string().trim().max(max).nullable());
@@ -34,18 +34,13 @@ const rulesSchema = z.object({
   registration_open: z.boolean(),
   registration_deadline: dateTime,
   registration_prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,10}$/, "2 to 10 letters or digits"),
-  min_age: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().min(5).max(80).nullable()),
-  max_age: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().min(5).max(90).nullable()),
-  require_gender: z.boolean(),
-  require_address: z.boolean(),
-  require_id_document: z.boolean(),
   publish_auction_results: z.boolean(),
   show_auction_prices: z.boolean(),
   overs_per_innings: z.coerce.number().int().min(1).max(50),
   points_for_win: z.coerce.number().int().min(0).max(10),
   points_for_tie: z.coerce.number().int().min(0).max(10),
   points_for_no_result: z.coerce.number().int().min(0).max(10),
-}).refine((v) => v.min_age === null || v.max_age === null || v.max_age >= v.min_age, { path: ["max_age"], message: "Maximum age must be at least the minimum" });
+}).and(siteRegistrationSchema).transform((v) => ({ ...v, upi_id: v.upi_id || null, upi_payee_name: v.upi_payee_name ?? null }));
 
 const securitySchema = z.object({
   require_admin_mfa: z.boolean(),
@@ -61,9 +56,17 @@ export async function saveWebsite(input: unknown) {
 
 export async function saveRules(input: unknown) {
   return adminAction("manage_settings", async ({ supabase }) => {
-    must(await supabase.from("site_settings").update(rulesSchema.parse(input)).eq("id", true).select("id").single());
+    const d = rulesSchema.parse(input);
+    if (d.registration_open && !d.upi_id) {
+      return { ok: false as const, error: "Add the UPI ID players pay to before opening registrations.", fieldErrors: { upi_id: "Required while registrations are open" } };
+    }
+    const { count } = await supabase.from("teams").select("id", { count: "exact", head: true }).eq("is_active", true);
+    if ((count ?? 0) > d.max_teams) {
+      return { ok: false as const, error: `${count} teams are active. Deactivate some teams before lowering the limit to ${d.max_teams}.`, fieldErrors: { max_teams: `${count} teams are active` } };
+    }
+    must(await supabase.from("site_settings").update(d).eq("id", true).select("id").single());
     return { ok: true as const, message: "Registration and tournament rules saved." };
-  }, { revalidate: ["/", "/admin/settings"] });
+  }, { revalidate: ["/", "/register", "/admin/settings"] });
 }
 
 export async function saveAuctionSettings(input: unknown) {

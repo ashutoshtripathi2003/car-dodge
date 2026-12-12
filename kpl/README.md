@@ -3,7 +3,7 @@
 The official platform for KPL 2027, the Krishnadham Premier League. It has four parts:
 
 - **Public website.** League information, news, teams, fixtures, results, a gallery and contact. Every page is edited from the admin console.
-- **Player registration.** A four-step form with private photo and document uploads, KPL27-0001 style IDs, a PDF acknowledgement and a secure status check.
+- **Player registration.** A one-page form (name, flat number, name on jersey, T-shirt size, photo up to 10 MB) with a ₹350 UPI payment checked by its 12-digit reference number. Players get a KPL27-0001 style ID, a PDF acknowledgement and a status check by ID and flat number.
 - **Admin console.** A private, role-based console: player database, imports and exports, teams, content, settings, administrators and the audit log.
 - **Live auction.** A server-authoritative bidding engine, an operator control room, a projector display and auction reports.
 
@@ -46,6 +46,8 @@ npm run stack:stop
 The gateway has no Realtime server. The auction room shows "Updating every 2 seconds" instead of "Live updates". This is the same fallback production uses if a Realtime connection drops.
 
 The platform ships with no demo data. Create teams, news and fixtures from the console, or import players from a spreadsheet: open **Players**, then **Import**.
+
+The registration form stays hidden until a Super Admin enters the committee's UPI ID in **Settings → Registration and tournament rules**. The same section sets the fee (₹350 by default) and the number of teams (4 by default; the database refuses more active teams than this).
 
 ## Scripts
 

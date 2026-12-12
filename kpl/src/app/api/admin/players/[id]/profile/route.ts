@@ -6,6 +6,8 @@ import { label } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
+const PAYMENT: Record<string, string> = { pending: "Waiting for a check", verified: "Verified", rejected: "Not found", offline: "Paid offline" };
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx;
   try {
@@ -44,19 +46,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(90, 100, 125);
-  doc.text(`${label(p.playing_role)}  |  ${label(p.status)}  |  Age ${p.age}`, textX, 49);
+  doc.text([p.flat_number && `Flat ${p.flat_number}`, p.playing_role && label(p.playing_role), label(p.status), p.age && `Age ${p.age}`].filter(Boolean).join("  |  "), textX, 49);
   if (p.team_name) doc.text(`Squad: ${p.team_name}${p.team_price ? ` for ${Number(p.team_price).toLocaleString("en-IN")}` : ""}`, textX, 55);
 
   const sections: [string, [string, unknown][]][] = [
-    ["Personal", [
-      ["Registration ID", p.registration_id], ["Date of birth", p.date_of_birth], ["Gender", label(p.gender)],
-      ["Mobile", p.mobile], ["WhatsApp", p.whatsapp], ["Email", p.email], ["City", p.city], ["Address", p.address],
+    ["Player", [
+      ["Registration ID", p.registration_id], ["Flat number", p.flat_number], ["Name on jersey", p.jersey_name],
+      ["T-shirt size", p.tshirt_size], ["Playing role", label(p.playing_role)],
+      ["Mobile", p.mobile], ["Email", p.email],
     ]],
-    ["Cricket", [
-      ["Playing role", label(p.playing_role)], ["Batting", label(p.batting_style)], ["Bowling", label(p.bowling_style)],
-      ["Skill level", label(p.skill_level)], ["Experience", p.experience_years !== null ? `${p.experience_years} years` : null],
-      ["Preferred position", p.preferred_position], ["About", p.experience_summary],
-      ["Previous tournaments", p.previous_tournaments], ["Achievements", p.achievements],
+    ["Registration fee", [
+      ["Payment", PAYMENT[p.payment_status as string]], ["UPI reference", p.payment_utr],
+      ["Amount", p.payment_amount ? `Rs ${Number(p.payment_amount).toLocaleString("en-IN")}` : null], ["Note", p.payment_note],
+      ["Checked", p.payment_verified_at ? new Date(p.payment_verified_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : null],
     ]],
     ["Registration", [
       ["Status", label(p.status)], ["Status note", p.status_reason], ["Auction eligible", p.auction_eligible ? "Yes" : "No"],

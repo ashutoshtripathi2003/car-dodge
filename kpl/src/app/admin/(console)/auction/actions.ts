@@ -267,7 +267,7 @@ export interface RoomTeam {
 }
 export interface RoomBid { id: number; amount: number; team_id: string; created_at: string; is_cancelled: boolean; cancel_reason: string | null; team_name: string; short_name: string; primary_color: string }
 export interface RoomPlayer {
-  id: string; registration_id: string; full_name: string; age: number | null; city: string | null; playing_role: string;
+  id: string; registration_id: string; full_name: string; age: number | null; city: string | null; playing_role: string | null;
   batting_style: string | null; bowling_style: string | null; experience_years: number | null; experience_summary: string | null;
   previous_tournaments: string | null; achievements: string | null; skill_level: string | null; photo_path: string | null; action_photo_path: string | null;
 }

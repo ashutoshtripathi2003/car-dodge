@@ -245,7 +245,7 @@ export default async function HomePage() {
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{p.full_name}</p>
                   <p className="text-sm text-steel">
-                    {label(p.playing_role)} for{" "}
+                    {p.playing_role ? `${label(p.playing_role)} for ` : "Plays for "}
                     <span className="font-medium" style={{ color: p.team_color ?? undefined }}>
                       {p.team_name}
                     </span>

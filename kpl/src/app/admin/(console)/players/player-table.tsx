@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Badge, STATUS_TONE } from "@/components/ui/badge";
+import { Badge, STATUS_TONE, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
 import { Select } from "@/components/ui/field";
@@ -16,10 +16,12 @@ export interface PlayerRow {
   id: string;
   registration_id: string;
   full_name: string;
-  age: number;
-  mobile: string;
-  city: string;
-  playing_role: PlayingRole;
+  flat_number: string | null;
+  jersey_name: string | null;
+  tshirt_size: string | null;
+  playing_role: PlayingRole | null;
+  payment_status: string;
+  payment_utr: string | null;
   status: string;
   auction_eligible: boolean;
   auction_status: string;
@@ -28,6 +30,8 @@ export interface PlayerRow {
   source: string;
   created_at: string;
 }
+
+export const PAYMENT_TONE: Record<string, Tone> = { pending: "ember", verified: "success", offline: "success", rejected: "danger" };
 
 const AUCTION_TEXT: Record<string, string> = {
   eligible: "Eligible", not_in_pool: "", queued: "In pool", live: "On the block", sold: "Sold", unsold: "Unsold", withdrawn: "Withdrawn",
@@ -89,10 +93,10 @@ export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview:
                 </th>
               )}
               <th className="px-3 py-3 font-medium">Player</th>
-              <th className="px-3 py-3 font-medium">Age</th>
+              <th className="px-3 py-3 font-medium">Flat</th>
+              <th className="px-3 py-3 font-medium">Jersey</th>
               <th className="px-3 py-3 font-medium">Role</th>
-              <th className="px-3 py-3 font-medium">Mobile</th>
-              <th className="px-3 py-3 font-medium">City</th>
+              <th className="px-3 py-3 font-medium">Payment</th>
               <th className="px-3 py-3 font-medium">Status</th>
               <th className="px-3 py-3 font-medium">Auction</th>
               <th className="px-3 py-3 font-medium">Registered</th>
@@ -110,10 +114,16 @@ export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview:
                   <Link href={`/admin/players/${r.id}`} className="font-medium text-paper hover:text-gold-light">{r.full_name}</Link>
                   <span className="block text-xs text-steel tabular">{r.registration_id}{r.is_archived ? ", archived" : ""}</span>
                 </td>
-                <td className="px-3 py-2.5 tabular">{r.age}</td>
-                <td className="px-3 py-2.5"><span title={label(r.playing_role)}>{ROLE_SHORT[r.playing_role]}</span></td>
-                <td className="px-3 py-2.5 tabular text-mist">{r.mobile}</td>
-                <td className="px-3 py-2.5 text-mist">{r.city}</td>
+                <td className="px-3 py-2.5 tabular text-mist">{r.flat_number ?? "—"}</td>
+                <td className="px-3 py-2.5 text-mist">
+                  {r.jersey_name ?? "—"}
+                  {r.tshirt_size && <span className="ml-1.5 text-xs text-steel">{r.tshirt_size}</span>}
+                </td>
+                <td className="px-3 py-2.5">{r.playing_role ? <span title={label(r.playing_role)}>{ROLE_SHORT[r.playing_role]}</span> : <span className="text-steel">—</span>}</td>
+                <td className="px-3 py-2.5">
+                  <Badge tone={PAYMENT_TONE[r.payment_status] ?? "neutral"}>{label(r.payment_status)}</Badge>
+                  {r.payment_utr && <span className="mt-0.5 block text-xs text-steel tabular">{r.payment_utr}</span>}
+                </td>
                 <td className="px-3 py-2.5"><Badge tone={STATUS_TONE[r.status]}>{label(r.status)}</Badge></td>
                 <td className="px-3 py-2.5 text-mist">
                   {r.auction_status === "sold" ? <span className="font-semibold text-gold-light">{r.team_short_name}</span> : AUCTION_TEXT[r.auction_status] ?? label(r.auction_status)}

@@ -7,16 +7,17 @@ import { createClient } from "@/lib/supabase/server";
 import { Badge, STATUS_TONE } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/ui/misc";
-import { formatDate, formatDateTime, formatDob, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { getSiteSettings } from "@/lib/public-data";
 import { label } from "@/lib/labels";
 import { describeAction } from "@/lib/audit-labels";
 import type { Player } from "@/lib/types";
-import { PlayerControls, PlayerEditor, NotesPanel, DocumentList } from "./client";
+import { PlayerControls, PlayerEditor, NotesPanel, DocumentList, PaymentPanel } from "./client";
 
 export const metadata: Metadata = { title: "Player" };
 
 type AdminPlayer = Player & {
-  age: number; auction_status: string; team_name: string | null; team_price: number | null; category_name: string | null;
+  age: number | null; auction_status: string; team_name: string | null; team_price: number | null; category_name: string | null;
   acquisition: string | null; lot_status: string | null;
 };
 
@@ -29,7 +30,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   if (!data) notFound();
   const p = data as AdminPlayer;
 
-  const [{ data: docs }, { data: notes }, { data: history }, { data: audit }, photos] = await Promise.all([
+  const [{ data: docs }, { data: notes }, { data: history }, { data: audit }, photos, settings] = await Promise.all([
     supabase.from("player_documents").select("id, doc_type, file_name, mime_type, size_bytes, created_at").eq("player_id", id).order("created_at"),
     supabase.from("player_notes").select("id, note, created_at, author_id").eq("player_id", id).order("created_at", { ascending: false }),
     supabase.from("player_status_history").select("id, from_status, to_status, reason, created_at, changed_by").eq("player_id", id).order("created_at", { ascending: false }),
@@ -37,11 +38,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       ? supabase.from("audit_logs").select("id, action, actor_email, created_at").eq("entity_id", id).order("created_at", { ascending: false }).limit(20)
       : Promise.resolve({ data: null }),
     (async () => {
-      const paths = [p.photo_path, p.action_photo_path].filter(Boolean) as string[];
+      const paths = [p.photo_path].filter(Boolean) as string[];
       if (!paths.length) return {} as Record<string, string>;
       const { data: signed } = await supabase.storage.from("player-photos").createSignedUrls(paths, 900);
       return Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
     })(),
+    getSiteSettings(),
   ]);
 
   // Resolve author names for notes and history (admin_profiles is readable for one's own row,
@@ -71,7 +73,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             {p.auction_eligible && <Badge tone="gold">Auction-eligible</Badge>}
             {p.is_archived && <Badge>Archived</Badge>}
             {p.team_name && <Badge tone="success">{p.team_name}{p.team_price ? `, ${formatMoney(p.team_price)}` : ""}</Badge>}
-            <span className="text-sm text-steel">{label(p.playing_role)}, age {p.age}, {label(p.source)}</span>
+            <span className="text-sm text-steel">
+              {[p.flat_number && `Flat ${p.flat_number}`, p.playing_role && label(p.playing_role), p.age !== null && `age ${p.age}`, label(p.source)].filter(Boolean).join(", ")}
+            </span>
           </div>
           {p.status_reason && <p className="mt-2 text-sm text-mist">Note to player: {p.status_reason}</p>}
         </div>
@@ -80,21 +84,26 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         </a>
       </div>
 
-      {review && <PlayerControls player={{ id: p.id, status: p.status, auction_eligible: p.auction_eligible, is_archived: p.is_archived, in_squad: Boolean(p.team_name) }} />}
+      {review && (
+        <PlayerControls
+          player={{
+            id: p.id, status: p.status, auction_eligible: p.auction_eligible, is_archived: p.is_archived, in_squad: Boolean(p.team_name),
+            paid: p.payment_status === "verified" || p.payment_status === "offline",
+          }}
+        />
+      )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">
         <Panel>
           <PanelHeader title="Player details" description={`Registered ${formatDateTime(p.created_at)}${p.reviewed_at ? `, last reviewed ${formatDateTime(p.reviewed_at)}` : ""}`} />
           <div className="p-5">
             {review ? (
-              <PlayerEditor player={p} photoUrl={photoUrl} actionPhotoUrl={p.action_photo_path ? photos[p.action_photo_path] : null} />
+              <PlayerEditor player={p} photoUrl={photoUrl} />
             ) : (
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[180px_1fr]">
                 {([
-                  ["Date of birth", formatDob(p.date_of_birth)], ["Mobile", p.mobile], ["WhatsApp", p.whatsapp], ["Email", p.email],
-                  ["City", p.city], ["Address", p.address], ["Batting", label(p.batting_style)], ["Bowling", label(p.bowling_style)],
-                  ["Skill level", label(p.skill_level)], ["Experience", p.experience_years !== null ? `${p.experience_years} years` : null],
-                  ["Preferred position", p.preferred_position], ["About", p.experience_summary], ["Previous tournaments", p.previous_tournaments], ["Achievements", p.achievements],
+                  ["Flat number", p.flat_number], ["Name on jersey", p.jersey_name], ["T-shirt size", p.tshirt_size],
+                  ["Playing role", p.playing_role && label(p.playing_role)], ["Mobile", p.mobile],
                 ] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
                   <div key={k} className="contents"><dt className="text-steel">{k}</dt><dd className="whitespace-pre-line">{v}</dd></div>
                 ))}
@@ -104,9 +113,15 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         </Panel>
         <div className="space-y-6">
           <Panel>
-            <PanelHeader title="Documents" description="Private files. Links expire after one minute." />
-            <DocumentList docs={docs ?? []} />
+            <PanelHeader title="Registration fee" description="Verify against the committee's bank account before approving." />
+            <PaymentPanel player={p} fee={settings.registration_fee} canReview={review} />
           </Panel>
+          {Boolean(docs?.length) && (
+            <Panel>
+              <PanelHeader title="Documents" description="Private files. Links expire after one minute." />
+              <DocumentList docs={docs ?? []} />
+            </Panel>
+          )}
           <Panel>
             <PanelHeader title="Internal notes" description="Visible to administrators only" />
             <NotesPanel playerId={p.id} canWrite={review} notes={(notes ?? []).map((n) => ({ id: n.id, note: n.note, created_at: n.created_at, author: who(n.author_id) }))} />

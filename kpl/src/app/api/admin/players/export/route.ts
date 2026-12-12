@@ -4,39 +4,33 @@ import { createClient } from "@/lib/supabase/server";
 import { auditAs } from "@/lib/request";
 import { parsePlayerFilters, playersQuery } from "@/lib/players-query";
 import { brandedPdf, fileResponse, finishPdf, pdfTable, stamp, toCsv, toXlsx, type Column } from "@/lib/export";
-import { label } from "@/lib/labels";
+import { label, TSHIRT_SIZES } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
 type Row = Record<string, string | number | boolean | null>;
 
+const PAYMENT: Record<string, string> = { pending: "To check", verified: "Verified", rejected: "Not found", offline: "Paid offline" };
+
 const SUMMARY: Column<Row>[] = [
   { header: "Player ID", value: (r) => r.registration_id as string, width: 13 },
   { header: "Player Name", value: (r) => r.full_name as string, width: 26 },
-  { header: "Age", value: (r) => r.age as number, width: 6 },
-  { header: "Mobile", value: (r) => r.mobile as string, width: 13 },
-  { header: "Role", value: (r) => label(r.playing_role as string), width: 14 },
-  { header: "Batting Style", value: (r) => label(r.batting_style as string), width: 14 },
-  { header: "Bowling Style", value: (r) => label(r.bowling_style as string), width: 17 },
-  { header: "Experience", value: (r) => (r.experience_years === null ? "" : `${r.experience_years} yrs`), width: 11 },
+  { header: "Flat", value: (r) => r.flat_number as string, width: 9 },
+  { header: "Name on Jersey", value: (r) => r.jersey_name as string, width: 17 },
+  { header: "T-shirt Size", value: (r) => r.tshirt_size as string, width: 11 },
+  { header: "Role", value: (r) => (r.playing_role ? label(r.playing_role as string) : ""), width: 14 },
+  { header: "Payment", value: (r) => PAYMENT[r.payment_status as string] ?? "", width: 12 },
+  { header: "UPI Reference", value: (r) => r.payment_utr as string, width: 15 },
   { header: "Registration Status", value: (r) => label(r.status as string), width: 18 },
   { header: "Auction Status", value: (r) => auctionLabel(r), width: 22 },
 ];
 
 const FULL: Column<Row>[] = [
-  ...SUMMARY.slice(0, 4),
-  { header: "WhatsApp", value: (r) => r.whatsapp as string, width: 13 },
-  { header: "Email", value: (r) => r.email as string, width: 26 },
-  { header: "Date of Birth", value: (r) => r.date_of_birth as string, width: 12 },
-  { header: "Gender", value: (r) => label(r.gender as string), width: 9 },
-  { header: "City", value: (r) => r.city as string, width: 16 },
-  { header: "Address", value: (r) => r.address as string, width: 30 },
-  ...SUMMARY.slice(4, 8),
-  { header: "Skill Level", value: (r) => label(r.skill_level as string), width: 13 },
-  { header: "Preferred Position", value: (r) => r.preferred_position as string, width: 18 },
-  { header: "About", value: (r) => r.experience_summary as string, width: 40 },
-  { header: "Previous Tournaments", value: (r) => r.previous_tournaments as string, width: 40 },
-  { header: "Achievements", value: (r) => r.achievements as string, width: 40 },
+  ...SUMMARY.slice(0, 7),
+  { header: "Amount", value: (r) => r.payment_amount as number, width: 9, money: true },
+  SUMMARY[7],
+  { header: "Payment Checked On", value: (r) => (r.payment_verified_at ? String(r.payment_verified_at).slice(0, 10) : ""), width: 14 },
+  { header: "Payment Note", value: (r) => r.payment_note as string, width: 30 },
   ...SUMMARY.slice(8),
   { header: "Status Note", value: (r) => r.status_reason as string, width: 30 },
   { header: "Auction Eligible", value: (r) => (r.auction_eligible ? "Yes" : "No"), width: 10 },
@@ -47,6 +41,35 @@ const FULL: Column<Row>[] = [
   { header: "Registered On", value: (r) => String(r.created_at).slice(0, 10), width: 12 },
   { header: "Archived", value: (r) => (r.is_archived ? "Yes" : "No"), width: 9 },
 ];
+
+/** For the kit supplier: one line per approved player. */
+const JERSEY: Column<Row>[] = [
+  { header: "Player ID", value: (r) => r.registration_id as string, width: 13 },
+  { header: "Player Name", value: (r) => r.full_name as string, width: 26 },
+  { header: "Flat", value: (r) => r.flat_number as string, width: 9 },
+  { header: "Name on Jersey", value: (r) => r.jersey_name as string, width: 17 },
+  { header: "T-shirt Size", value: (r) => r.tshirt_size as string, width: 11 },
+  { header: "Team", value: (r) => r.team_name as string, width: 20 },
+];
+
+type SizeRow = { size: string; count: number };
+const SIZE_COLS: Column<SizeRow>[] = [
+  { header: "T-shirt Size", value: (r) => r.size, width: 14 },
+  { header: "Players", value: (r) => r.count, width: 10 },
+];
+
+function sizeTotals(rows: Row[]): SizeRow[] {
+  const counts = new Map<string, number>(TSHIRT_SIZES.map((s) => [s, 0]));
+  let missing = 0;
+  for (const r of rows) {
+    if (r.tshirt_size && counts.has(r.tshirt_size as string)) counts.set(r.tshirt_size as string, counts.get(r.tshirt_size as string)! + 1);
+    else missing++;
+  }
+  const out = [...counts].map(([size, count]) => ({ size, count }));
+  if (missing) out.push({ size: "Not given", count: missing });
+  out.push({ size: "Total", count: rows.length });
+  return out;
+}
 
 function auctionLabel(r: Row) {
   switch (r.auction_status) {
@@ -65,6 +88,7 @@ const PRESETS: Record<string, { status?: string; eligible?: string; title: strin
   all: { title: "All players" },
   approved: { status: "approved", title: "Approved players" },
   eligible: { eligible: "1", title: "Auction-eligible players" },
+  jersey: { status: "approved", title: "Jersey order" },
   filtered: { title: "Filtered players" },
 };
 
@@ -94,7 +118,9 @@ export async function GET(req: NextRequest) {
     if (!data || data.length < 1000) break;
   }
 
-  const cols = full ? FULL : SUMMARY;
+  const jersey = preset === "jersey";
+  if (jersey) rows.sort((a, b) => String(a.team_name ?? "~").localeCompare(String(b.team_name ?? "~")) || String(a.full_name).localeCompare(String(b.full_name)));
+  const cols = jersey ? JERSEY : full ? FULL : SUMMARY;
   const roleTitle = filters.role ? `, ${label(filters.role)}s` : "";
   const title = `${PRESETS[preset].title}${roleTitle}`;
   const base = `kpl2027-players-${preset}${filters.role ? `-${filters.role}` : ""}${full ? "-full" : ""}-${stamp()}`;
@@ -102,6 +128,15 @@ export async function GET(req: NextRequest) {
   await auditAs(ctx.userId, "players.export", "players", null, { format, preset, full, filters, rows: rows.length });
 
   if (format === "csv") return fileResponse(toCsv(rows, cols), `${base}.csv`, "csv");
+  if (format === "xlsx" && jersey) {
+    return fileResponse(
+      await toXlsx<Row | SizeRow>([
+        { name: "Jerseys", rows, cols: cols as Column<Row | SizeRow>[] },
+        { name: "Size totals", rows: sizeTotals(rows), cols: SIZE_COLS as Column<Row | SizeRow>[] },
+      ], title),
+      `${base}.xlsx`, "xlsx",
+    );
+  }
   if (format === "xlsx") {
     const sheets = [{ name: "Players", rows, cols }];
     if (sp.split === "role") {
@@ -111,7 +146,8 @@ export async function GET(req: NextRequest) {
     }
     return fileResponse(await toXlsx(sheets, title), `${base}.xlsx`, "xlsx");
   }
-  const doc = brandedPdf(`KPL 2027: ${title}`, `${rows.length} players`);
-  pdfTable(doc, rows, full ? FULL.filter((c) => !["Address", "About", "Previous Tournaments", "Achievements", "Status Note"].includes(c.header)) : SUMMARY);
+  const sizes = jersey ? `: ${sizeTotals(rows).filter((s) => s.count && s.size !== "Total").map((s) => `${s.size} ${s.count}`).join(", ")}` : "";
+  const doc = brandedPdf(`KPL 2027: ${title}`, `${rows.length} players${sizes}`);
+  pdfTable(doc, rows, jersey ? JERSEY : full ? FULL.filter((c) => !["Payment Note", "Status Note", "Archived", "Source"].includes(c.header)) : SUMMARY);
   return fileResponse(finishPdf(doc), `${base}.pdf`, "pdf");
 }

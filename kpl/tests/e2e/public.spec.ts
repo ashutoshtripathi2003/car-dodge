@@ -43,5 +43,5 @@ test("the public live-auction feed exposes no private fields", async ({ request 
   const res = await request.get("/api/public/live-auction");
   expect(res.status()).toBe(200);
   const body = await res.text();
-  expect(body).not.toMatch(/mobile|whatsapp|email|date_of_birth|address|document/i);
+  expect(body).not.toMatch(/mobile|whatsapp|email|date_of_birth|address|document|flat|utr|payment/i);
 });

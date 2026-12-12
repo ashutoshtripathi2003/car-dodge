@@ -13,7 +13,7 @@ export default async function ImportPage() {
   const { data: batches } = await supabase.from("import_batches").select("id, file_name, total_rows, created_count, updated_count, skipped_count, created_at").order("created_at", { ascending: false }).limit(10);
   return (
     <>
-      <PageHeader title="Import players" description="Bring in offline registrations from Excel or CSV. Duplicates are matched by Registration ID, mobile, email, or name with date of birth." />
+      <PageHeader title="Import players" description="Bring in offline registrations from Excel or CSV. Duplicates are matched by Registration ID, or by name with flat number." />
       <Panel className="p-6"><PlayerImport /></Panel>
       {batches && batches.length > 0 && (
         <Panel className="mt-6">

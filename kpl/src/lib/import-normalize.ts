@@ -1,7 +1,5 @@
 // Turn free-form spreadsheet values into database values. Used in the browser
 // for the preview and again on the server before importing.
-import { normalizeMobile } from "./validation";
-
 const squash = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export function normRole(v: unknown) {
@@ -14,52 +12,34 @@ export function normRole(v: unknown) {
   return null;
 }
 
-export function normBatting(v: unknown) {
-  const s = squash(v);
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+
+/** "Large", "l", "2XL", "xxl" and "XXXL" all map to the size list. */
+export function normSize(v: unknown) {
+  const s = String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!s) return null;
-  if (s.startsWith("l")) return "left_handed";
-  if (s.startsWith("r")) return "right_handed";
-  return null;
+  const words: Record<string, (typeof SIZES)[number]> = {
+    EXTRASMALL: "XS", SMALL: "S", MEDIUM: "M", LARGE: "L", EXTRALARGE: "XL", "2XL": "XXL", XXXL: "3XL", "3XLARGE": "3XL",
+  };
+  const hit = words[s] ?? s;
+  return (SIZES as readonly string[]).includes(hit) ? (hit as (typeof SIZES)[number]) : null;
 }
 
-export function normBowling(v: unknown) {
-  const s = squash(v);
-  if (!s) return null;
-  if (/^(none|no|na|doesnotbowl|nobowling|dnb|nil)$/.test(s)) return "does_not_bowl";
-  const left = s.includes("left") || s.startsWith("la") || s.startsWith("sla");
-  const kind = s.includes("spin") || s.includes("offbreak") || s.includes("legbreak") || s.includes("orthodox") || s.includes("chinaman") ? "spin"
-    : s.includes("medium") || s.includes("med") ? "medium"
-    : s.includes("fast") || s.includes("pace") || s.includes("quick") ? "fast"
-    : null;
-  if (!kind) return null;
-  return `${left ? "left" : "right"}_arm_${kind}`;
+/** Flat numbers are stored uppercase: "b-204", "B 204" stay as typed apart from case and spacing. */
+export function normFlat(v: unknown) {
+  const s = String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+  return /^[A-Z0-9][A-Z0-9 /.-]{0,19}$/.test(s) ? s : null;
 }
 
-export function normSkill(v: unknown) {
-  const s = squash(v);
-  if (!s) return null;
-  return (["beginner", "intermediate", "advanced", "professional"] as const).find((k) => s.startsWith(k.slice(0, 4))) ?? null;
+export function normJersey(v: unknown) {
+  const s = String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+  return /^[A-Z][A-Z .'-]{0,14}$/.test(s) ? s : null;
 }
 
-/** Accepts ISO dates, dd/mm/yyyy, dd-mm-yyyy and dd.mm.yyyy (Indian day-first order). */
-export function normDate(v: unknown) {
-  const s = String(v ?? "").trim();
-  if (!s) return null;
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  let y: number, mo: number, d: number;
-  if (m) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/))) {
-    [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    if (y < 100) y += y > 30 ? 1900 : 2000;
-  } else return null;
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d || y < 1931 || dt > new Date()) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
-export function normMobile(v: unknown) {
-  const m = normalizeMobile(String(v ?? ""));
-  return /^[6-9]\d{9}$/.test(m) ? m : null;
+/** UPI references are 12 digits; spreadsheets often add spaces or turn them into numbers. */
+export function normUtr(v: unknown) {
+  const s = String(v ?? "").replace(/[\s-]/g, "");
+  return /^\d{12}$/.test(s) ? s : null;
 }
 
 export function normInt(v: unknown) {

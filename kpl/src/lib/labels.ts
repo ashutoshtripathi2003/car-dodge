@@ -15,6 +15,8 @@ export const RESULT_TYPES = ["normal", "tie", "no_result"] as const;
 export const ANNOUNCEMENT_CATEGORIES = ["general", "registration", "auction", "match_day", "notice"] as const;
 export const SPONSOR_TIERS = ["title", "powered_by", "associate", "partner"] as const;
 export const DOCUMENT_TYPES = ["certificate", "identity", "other"] as const;
+export const TSHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+export const PAYMENT_STATUSES = ["pending", "verified", "rejected", "offline"] as const;
 export const ADMIN_ROLES = ["super_admin", "auction_admin", "registration_admin", "content_admin"] as const;
 
 export type PlayingRole = (typeof PLAYING_ROLES)[number];
@@ -30,6 +32,8 @@ export type ResultType = (typeof RESULT_TYPES)[number];
 export type AnnouncementCategory = (typeof ANNOUNCEMENT_CATEGORIES)[number];
 export type SponsorTier = (typeof SPONSOR_TIERS)[number];
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+export type TshirtSize = (typeof TSHIRT_SIZES)[number];
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export const LABELS: Record<string, string> = {
@@ -91,6 +95,9 @@ export const LABELS: Record<string, string> = {
   import: "Imported",
   direct: "Direct signing",
   retained: "Retained",
+  pending: "Payment to check",
+  verified: "Payment verified",
+  offline: "Paid offline",
 };
 
 export const label = (v: string | null | undefined) => (v ? (LABELS[v] ?? v) : "—");

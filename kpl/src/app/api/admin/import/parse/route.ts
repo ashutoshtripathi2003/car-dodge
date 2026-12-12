@@ -59,10 +59,11 @@ export async function POST(req: Request) {
   if (table.length < 2) return Response.json({ error: "The file needs a header row and at least one data row." }, { status: 400 });
   const [headers, ...rows] = table;
   if (rows.length > MAX_ROWS) return Response.json({ error: `Import at most ${MAX_ROWS} rows at a time.` }, { status: 400 });
-  const width = headers.length;
+  // Bank statements often start with a few title lines, so keep every column any row has.
+  const width = Math.min(100, Math.max(...table.map((r) => r.length)));
   return Response.json({
     fileName: file.name.slice(0, 200),
-    headers: headers.map((h, i) => h || `Column ${i + 1}`),
+    headers: Array.from({ length: width }, (_, i) => headers[i] || `Column ${i + 1}`),
     rows: rows.map((r) => Array.from({ length: width }, (_, i) => (r[i] ?? "").slice(0, 2000))),
   });
 }

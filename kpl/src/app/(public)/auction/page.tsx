@@ -77,7 +77,7 @@ export default async function AuctionPage() {
                       {list.map((p) => (
                         <tr key={p.lot_id}>
                           <td className="px-5 py-2.5 font-medium">{p.full_name}</td>
-                          <td className="px-3 py-2.5 text-steel">{label(p.playing_role)}</td>
+                          <td className="px-3 py-2.5 text-steel">{p.playing_role ? label(p.playing_role) : ""}</td>
                           <td className="px-5 py-2.5 text-right font-semibold text-gold-light tabular">{p.sold_price !== null ? formatMoney(p.sold_price, sym) : ""}</td>
                         </tr>
                       ))}

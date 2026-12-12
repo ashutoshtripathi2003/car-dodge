@@ -38,21 +38,17 @@ const rpc = (c, name, args) =>
   c.query(`select public.${name}(${args.map((_, i) => `$${i + 1}`).join(', ')}) as r`, args).then((r) => r.rows[0].r);
 
 const ids = {};
-let mobileCounter = 9000000000;
+let counter = 100000000000;
 function playerPayload(overrides = {}) {
-  mobileCounter += 1;
+  counter += 1;
   return {
     submission_token: uid(),
-    full_name: `Player ${mobileCounter}`,
-    date_of_birth: '1998-05-14',
-    mobile: String(mobileCounter),
-    email: `p${mobileCounter}@example.test`,
-    city: 'Krishnadham',
-    playing_role: 'all_rounder',
-    batting_style: 'right_handed',
-    bowling_style: 'right_arm_medium',
-    skill_level: 'advanced',
+    full_name: `Player ${counter}`,
+    flat_number: `a-${counter % 100000}`,
+    jersey_name: 'rocky',
+    tshirt_size: 'L',
     photo_path: `registrations/${uid()}/photo.jpg`,
+    payment_utr: String(counter),
     ...overrides,
   };
 }
@@ -71,6 +67,7 @@ async function makeAdmin(role) {
 async function approvedEligiblePlayer(extra = {}) {
   const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload(extra)]));
   await asRegistration(async (c) => {
+    await rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]);
     await rpc(c, 'set_players_status', [[r.player_id], 'approved', null]);
     await rpc(c, 'set_players_eligibility', [[r.player_id], true]);
   });
@@ -83,7 +80,7 @@ async function makeTeam(name, purse = 100000, extra = {}) {
     const { rows } = await c.query(
       `insert into public.teams (name, short_name, slug, initial_purse, max_squad_size)
        values ($1, $2, $3, $4, $5) returning id`,
-      [name, short + Math.floor(Math.random() * 9), name.toLowerCase().replace(/\s+/g, '-') + '-' + mobileCounter, purse, extra.max_squad_size ?? null],
+      [name, short + Math.floor(Math.random() * 9), name.toLowerCase().replace(/\s+/g, '-') + '-' + counter++, purse, extra.max_squad_size ?? null],
     );
     return rows[0].id;
   });
@@ -108,6 +105,8 @@ before(async () => {
     c.query(`update public.auction_settings set bid_increment_rules = '[{"from":0,"increment":1000},{"from":10000,"increment":2000}]',
              lot_timer_seconds = 60, bid_timer_seconds = 30, reserve_per_open_slot = 0, min_squad_size = 1, max_squad_size = 15`),
   );
+  // Payments must be set up before registrations are accepted; the tests create more than four teams.
+  await asSuper((c) => c.query(`update public.site_settings set upi_id = 'kplcommittee@okaxis', max_teams = 20`));
 });
 
 after(async () => {
@@ -130,7 +129,7 @@ describe('public access', () => {
   test('anonymous visitors cannot call registration or admin routines directly', async () => {
     await expectError(asAnon((c) => rpc(c, 'submit_registration', [playerPayload()])), /permission denied/);
     await expectError(asAnon((c) => rpc(c, 'auction_start', [uid()])), /permission denied/);
-    await expectError(asAnon((c) => rpc(c, 'check_registration_status', ['KPL27-0001', '9000000000', '2000-01-01'])), /permission denied/);
+    await expectError(asAnon((c) => rpc(c, 'check_registration_status', ['KPL27-0001', 'A-1'])), /permission denied/);
   });
   test('unpublished announcements are hidden from the public', async () => {
     await asContent((c) =>
@@ -153,36 +152,100 @@ describe('registration', () => {
     assert.equal(retry.registration_id, first.registration_id);
     assert.equal(retry.duplicate_submission, true);
   });
-  test('rejects duplicate mobile, email and name + date of birth', async () => {
+  test('rejects a second registration for the same name and flat, and a reused UPI reference', async () => {
     const p = playerPayload();
     await asService((c) => rpc(c, 'submit_registration', [p]));
-    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: p.mobile })])), /KPL_DUPLICATE_MOBILE/);
-    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ email: p.email.toUpperCase() })])), /KPL_DUPLICATE_EMAIL/);
     await expectError(
-      asService((c) => rpc(c, 'submit_registration', [playerPayload({ full_name: `  ${p.full_name.toLowerCase()} `, date_of_birth: p.date_of_birth })])),
+      asService((c) => rpc(c, 'submit_registration', [playerPayload({ full_name: `  ${p.full_name.toLowerCase()} `, flat_number: ` ${p.flat_number.toUpperCase()} ` })])),
       /KPL_DUPLICATE_PLAYER/,
     );
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ payment_utr: p.payment_utr })])), /KPL_DUPLICATE_UTR/);
+    // Same name in another flat is a different person.
+    await asService((c) => rpc(c, 'submit_registration', [playerPayload({ full_name: p.full_name })]));
   });
-  test('honours registration window and age limits', async () => {
+  test('stores normalised flat and jersey names with a pending payment of the configured fee', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ flat_number: 'b  204', jersey_name: 'k. rahul', payment_utr: '4321 5678 9012' })]));
+    const row = await asSuper((c) => c.query('select flat_number, jersey_name, payment_status, payment_amount, payment_utr from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.deepEqual(row, { flat_number: 'B 204', jersey_name: 'K. RAHUL', payment_status: 'pending', payment_amount: 350, payment_utr: '432156789012' });
+  });
+  test('honours the registration window and needs UPI set up and a 12-digit reference', async () => {
     await asSuper((c) => c.query('update public.site_settings set registration_open = false'));
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload()])), /KPL_REGISTRATION_CLOSED/);
-    await asSuper((c) => c.query('update public.site_settings set registration_open = true, min_age = 16'));
-    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ date_of_birth: '2015-01-01' })])), /KPL_AGE_OUT_OF_RANGE/);
-    await asSuper((c) => c.query('update public.site_settings set min_age = null'));
+    await asSuper((c) => c.query('update public.site_settings set registration_open = true, upi_id = null'));
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload()])), /KPL_PAYMENTS_NOT_SET_UP/);
+    await asSuper((c) => c.query(`update public.site_settings set upi_id = 'kplcommittee@okaxis'`));
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ payment_utr: '12345' })])), /12-digit/);
   });
-  test('status lookup requires ID, mobile and date of birth', async () => {
+  test('status lookup requires the registration ID and flat number', async () => {
     const p = playerPayload();
     const r = await asService((c) => rpc(c, 'submit_registration', [p]));
-    const ok = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id.toLowerCase(), p.mobile, p.date_of_birth]));
+    const ok = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id.toLowerCase(), p.flat_number.toUpperCase()]));
     assert.equal(ok.status, 'submitted');
+    assert.equal(ok.payment_status, 'pending');
     assert.equal(ok.full_name, p.full_name);
-    assert.equal(ok.mobile, undefined, 'mobile is never returned');
-    const wrong = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id, '9999999999', p.date_of_birth]));
+    assert.equal(ok.flat_number, undefined, 'flat number is never echoed');
+    assert.equal(ok.payment_utr, undefined, 'UPI reference is never echoed');
+    const wrong = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id, 'Z-999']));
     assert.equal(wrong, null);
   });
   test('registration IDs are permanent', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
     await expectError(asRegistration((c) => c.query(`update public.players set registration_id = 'KPL27-9999' where id = $1`, [r.player_id])), /permanent/);
+  });
+});
+
+describe('payments', () => {
+  test('a player cannot be approved until the payment is verified', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await expectError(asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null])), /payment/);
+    await expectError(asRegistration((c) => c.query(`update public.players set status = 'approved' where id = $1`, [r.player_id])), /verify this player's payment/);
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
+    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
+    const row = await asSuper((c) => c.query('select status, payment_verified_by, payment_verified_at from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.equal(row.status, 'approved');
+    assert.equal(row.payment_verified_by, ids.registrationAdmin);
+    assert.ok(row.payment_verified_at);
+  });
+  test('only reviewers can change payment status; content and auction admins cannot', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await expectError(asContent((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null])), /KPL_FORBIDDEN/);
+    await expectError(asAuction((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null])), /KPL_FORBIDDEN/);
+    await expectError(asAnon((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null])), /permission denied/);
+  });
+  test('a payment marked not found needs a reason, which the player sees', async () => {
+    const p = playerPayload();
+    const r = await asService((c) => rpc(c, 'submit_registration', [p]));
+    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'rejected', null])), /reason|note/i);
+    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'pending', null])), /KPL_/);
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'rejected', 'Reference not in the bank statement']));
+    const st = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id, p.flat_number]));
+    assert.equal(st.payment_status, 'rejected');
+    assert.equal(st.payment_note, 'Reference not in the bank statement');
+    const audit = await asSuper((c) => c.query(`select count(*)::int n from public.audit_logs where action = 'players.payment_rejected' and entity_id like $1`, [`%${r.player_id}%`]));
+    assert.equal(audit.rows[0].n, 1);
+  });
+  test("an approved player's payment cannot be marked not found", async () => {
+    const pid = await approvedEligiblePlayer();
+    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[pid], 'rejected', 'Oops'])), /KPL_/);
+  });
+  test('players paid offline can be approved without a UPI reference', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'offline', 'Paid cash to the treasurer']));
+    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
+  });
+  test('the database refuses more active teams than the league allows', async () => {
+    const active = await asSuper((c) => c.query('select count(*)::int n from public.teams where is_active').then((x) => x.rows[0].n));
+    await asSuper((c) => c.query('update public.site_settings set max_teams = $1', [Math.max(2, active)]));
+    try {
+      if (active >= 2) await expectError(makeTeam('Overflow Eleven'), /the league has/);
+      else {
+        await makeTeam('Limit One');
+        await makeTeam('Limit Two');
+        await expectError(makeTeam('Limit Three'), /the league has/);
+      }
+    } finally {
+      await asSuper((c) => c.query('update public.site_settings set max_teams = 20'));
+    }
   });
 });
 
@@ -195,6 +258,7 @@ describe('role-based access', () => {
   });
   test('only reviewers can approve, and only approved players can become eligible', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
     await expectError(asAuction((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null])), /KPL_FORBIDDEN/);
     await expectError(asRegistration((c) => rpc(c, 'set_players_eligibility', [[r.player_id], true])), /only approved/);
     await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
@@ -263,6 +327,7 @@ describe('auction engine', () => {
 
   test('players must be approved and eligible to join the pool', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
     await expectError(asAuction((c) => rpc(c, 'auction_add_to_pool', [ctx.auction, [r.player_id], null, null])), /approved, auction-eligible/);
   });
 
@@ -487,17 +552,20 @@ describe('import', () => {
     const existing = playerPayload();
     const reg = await asService((c) => rpc(c, 'submit_registration', [existing]));
     const rows = [
-      { registration_id: 'KPL27-0500', full_name: 'Imported One', date_of_birth: '1995-02-02', mobile: '8800000001', playing_role: 'batsman' },
-      { full_name: 'Imported Two', date_of_birth: '1996-03-03', mobile: '8800000002', playing_role: 'bowler', bowling_style: 'left_arm_spin' },
-      { full_name: 'Dup by mobile', date_of_birth: '1990-01-01', mobile: existing.mobile, playing_role: 'batsman' },
-      { full_name: 'Bad role', date_of_birth: '1990-01-01', mobile: '8800000003', playing_role: 'captain' },
+      { registration_id: 'KPL27-0500', full_name: 'Imported One', flat_number: 'c-101', jersey_name: 'ONE', tshirt_size: 'M', playing_role: 'batsman' },
+      { full_name: 'Imported Two', flat_number: 'C-102', tshirt_size: 'XL', payment_utr: '999988887777' },
+      { full_name: existing.full_name.toUpperCase(), flat_number: existing.flat_number },
+      { full_name: 'Bad size', flat_number: 'C-103', tshirt_size: 'HUGE' },
     ];
     const out = await asRegistration((c) => rpc(c, 'import_players', ['players.xlsx', JSON.stringify(rows), 'approved', true, false]));
     assert.equal(out.created, 2);
     assert.equal(out.skipped, 2);
     assert.match(JSON.stringify(out.errors), new RegExp(reg.registration_id));
-    const p = await asSuper((c) => c.query(`select status, auction_eligible, source from public.players where registration_id = 'KPL27-0500'`).then((r) => r.rows[0]));
-    assert.deepEqual(p, { status: 'approved', auction_eligible: true, source: 'import' });
+    const one = await asSuper((c) => c.query(`select status, auction_eligible, source, payment_status, flat_number from public.players where registration_id = 'KPL27-0500'`).then((r) => r.rows[0]));
+    assert.deepEqual(one, { status: 'approved', auction_eligible: true, source: 'import', payment_status: 'offline', flat_number: 'C-101' });
+    // A row with a UPI reference waits for payment verification instead of being approved.
+    const two = await asSuper((c) => c.query(`select status, auction_eligible, payment_status from public.players where full_name = 'Imported Two'`).then((r) => r.rows[0]));
+    assert.deepEqual(two, { status: 'submitted', auction_eligible: false, payment_status: 'pending' });
   });
 });
 
@@ -507,9 +575,10 @@ describe('admin views and pool tools', () => {
     const content = await asContent((c) => c.query('select count(*)::int as n from public.admin_players').then((r) => r.rows[0].n));
     assert.equal(content, 0);
     const pid = await approvedEligiblePlayer();
-    const row = await asRegistration((c) => c.query('select auction_status, age from public.admin_players where id = $1', [pid]).then((r) => r.rows[0]));
+    const row = await asRegistration((c) => c.query('select auction_status, payment_status, flat_number from public.admin_players where id = $1', [pid]).then((r) => r.rows[0]));
     assert.equal(row.auction_status, 'eligible');
-    assert.ok(row.age > 0);
+    assert.equal(row.payment_status, 'verified');
+    assert.ok(row.flat_number);
   });
 
   test('shuffling one category keeps every other lot in its place', async () => {

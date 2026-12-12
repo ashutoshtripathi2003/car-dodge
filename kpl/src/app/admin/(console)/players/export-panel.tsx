@@ -21,15 +21,16 @@ export function ExportPanel({ search, matching }: { search: string; matching: nu
     sp.set("preset", "filtered");
     if (status) sp.set("status", status);
   } else sp.set("preset", preset);
-  if (role && preset !== "filtered") sp.set("role", role);
-  if (full) sp.set("detail", "full");
-  if (split && format === "xlsx") sp.set("split", "role");
+  const jersey = preset === "jersey";
+  if (role && preset !== "filtered" && !jersey) sp.set("role", role);
+  if (full && !jersey) sp.set("detail", "full");
+  if (split && format === "xlsx" && !jersey) sp.set("split", "role");
   const href = `/api/admin/players/export?${sp}`;
 
   return (
     <Panel className="mt-6" as="section">
       <div id="export" className="scroll-mt-20" />
-      <PanelHeader title="Export players" description="Exports contain private contact details. Each export is recorded in the audit log." />
+      <PanelHeader title="Export players" description="Exports contain private player details and payment references. Each export is recorded in the audit log." />
       <div className="flex flex-wrap items-end gap-4 p-5">
         <Field label="Which players" htmlFor="ex-preset" className="w-56">
           <Select id="ex-preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
@@ -37,6 +38,7 @@ export function ExportPanel({ search, matching }: { search: string; matching: nu
             <option value="all">All active players</option>
             <option value="approved">Approved players</option>
             <option value="eligible">Auction-eligible players</option>
+            <option value="jersey">Jersey order (approved, with size totals)</option>
             <option value="status">By registration status</option>
           </Select>
         </Field>
@@ -48,7 +50,7 @@ export function ExportPanel({ search, matching }: { search: string; matching: nu
             </Select>
           </Field>
         )}
-        {preset !== "filtered" && (
+        {preset !== "filtered" && preset !== "jersey" && (
           <Field label="Role" htmlFor="ex-role" className="w-40">
             <Select id="ex-role" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="">All roles</option>
@@ -63,10 +65,10 @@ export function ExportPanel({ search, matching }: { search: string; matching: nu
             <option value="pdf">PDF</option>
           </Select>
         </Field>
-        <div className="flex flex-col gap-2 pb-1">
+        {preset !== "jersey" && <div className="flex flex-col gap-2 pb-1">
           <Checkbox id="ex-full" checked={full} onChange={(e) => setFull(e.target.checked)} label="Complete details" />
           {format === "xlsx" && <Checkbox id="ex-split" checked={split} onChange={(e) => setSplit(e.target.checked)} label="Add a sheet per role" />}
-        </div>
+        </div>}
         <a href={href} className={buttonClass("gold", "lg", "ml-auto")} download>
           <Download className="size-4" aria-hidden /> Download
         </a>

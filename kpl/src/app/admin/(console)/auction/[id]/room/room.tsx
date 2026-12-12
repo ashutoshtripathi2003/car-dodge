@@ -109,7 +109,7 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
                 </div>
                 <h2 className="mt-1 font-display text-4xl leading-tight sm:text-5xl">{cur.player.full_name}</h2>
                 <p className="mt-1 text-mist">
-                  {[label(cur.player.playing_role), cur.player.batting_style && label(cur.player.batting_style), cur.player.bowling_style && label(cur.player.bowling_style)].filter(Boolean).join(", ")}
+                  {[cur.player.playing_role && label(cur.player.playing_role), cur.player.batting_style && label(cur.player.batting_style), cur.player.bowling_style && label(cur.player.bowling_style)].filter(Boolean).join(", ")}
                 </p>
                 <p className="mt-0.5 text-sm text-steel">{[cur.player.age && `${cur.player.age} years`, cur.player.city, cur.player.skill_level && label(cur.player.skill_level), cur.player.experience_years !== null && `${cur.player.experience_years} years playing`].filter(Boolean).join(", ")}</p>
 

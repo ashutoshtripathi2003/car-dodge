@@ -15,13 +15,14 @@ export const metadata: Metadata = {
 export default async function RegisterPage() {
   const s = await getSiteSettings();
   const open = registrationIsOpen(s);
+  const payable = Boolean(s.upi_id);
   return (
     <>
       <PageHero
         title="Player registration"
         intro={
           open
-            ? `Register once to enter the ${s.short_name} ${s.season} player pool. It takes about ten minutes. Keep a recent photo ready.`
+            ? `Register for the ${s.short_name} ${s.season} player auction. It takes about five minutes: keep a recent photo and a UPI app ready to pay the ₹${s.registration_fee.toLocaleString("en-IN")} fee.`
             : "Registrations are closed for this season."
         }
       >
@@ -33,17 +34,26 @@ export default async function RegisterPage() {
         </div>
       </PageHero>
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        {open ? (
+        {open && payable ? (
           <RegistrationForm
-            rules={{
+            setup={{
               tournament: `${s.short_name} ${s.season}`,
-              minAge: s.min_age,
-              maxAge: s.max_age,
-              requireGender: s.require_gender,
-              requireAddress: s.require_address,
-              requireIdDocument: s.require_id_document,
+              prefix: s.registration_prefix,
+              fee: s.registration_fee,
+              upiId: s.upi_id!,
+              payeeName: s.upi_payee_name || `${s.short_name} ${s.season}`,
             }}
           />
+        ) : open ? (
+          <div className="max-w-xl">
+            <h2 className="font-display text-4xl font-extrabold">Registrations open soon</h2>
+            <p className="mt-3 text-mist">
+              The committee is setting up online payment for the registration fee. Check back shortly, or read the latest news for the opening date.
+            </p>
+            <div className="mt-6">
+              <Link href="/news" className={buttonClass("outline", "lg")}>Read the latest news</Link>
+            </div>
+          </div>
         ) : (
           <div className="max-w-xl">
             <h2 className="font-display text-4xl font-extrabold">Registrations are closed</h2>

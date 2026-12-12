@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Gavel, Download, Upload, UserPlus, Megaphone, CalendarPlus, Shield, ClipboardCheck } from "lucide-react";
+import { Gavel, IndianRupee, Download, Upload, UserPlus, Megaphone, CalendarPlus, Shield, ClipboardCheck } from "lucide-react";
 import { requireAdmin, can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Panel, PanelHeader, PageHeader, EmptyState } from "@/components/ui/misc";
@@ -28,12 +28,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ctx = await requireAdmin();
   const { denied } = await searchParams;
   const supabase = await createClient();
-  const [{ data: stats }, { data: auctionSettings }, { data: activity }] = await Promise.all([
+  const [{ data: stats }, { data: auctionSettings }, { data: activity }, { count: unpaid }] = await Promise.all([
     supabase.rpc("admin_dashboard_stats"),
     supabase.from("auction_settings").select("currency_symbol").maybeSingle(),
     can(ctx, "view_audit")
       ? supabase.from("audit_logs").select("id, actor_email, action, entity_type, created_at").order("created_at", { ascending: false }).limit(8)
       : Promise.resolve({ data: null }),
+    can(ctx, "view_players")
+      ? supabase.from("players").select("id", { count: "exact", head: true }).eq("payment_status", "pending").eq("is_archived", false)
+      : Promise.resolve({ count: 0 }),
   ]);
   const s = stats as Stats | null;
   const sym = auctionSettings?.currency_symbol ?? "₹";
@@ -51,6 +54,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const actions = [
     can(ctx, "review_players") && { href: "/admin/players?status=submitted", label: "Review new registrations", icon: ClipboardCheck },
+    can(ctx, "review_players") && { href: "/admin/players/payments", label: "Check payments", icon: IndianRupee },
     can(ctx, "review_players") && { href: "/admin/players/new", label: "Add a player", icon: UserPlus },
     can(ctx, "review_players") && { href: "/admin/players/import", label: "Import players", icon: Upload },
     can(ctx, "export_players") && { href: "/admin/players#export", label: "Export player data", icon: Download },
@@ -78,9 +82,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
 
       {can(ctx, "view_players") && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <Stat label="Registrations" value={s.players.total} note={`${s.players.last_7_days} in the last 7 days`} href="/admin/players" />
           <Stat label="Awaiting review" value={pending} note={`${s.players.incomplete} marked incomplete`} href="/admin/players?status=submitted" accent={pending > 0} />
+          <Stat label="Payments to check" value={unpaid ?? 0} note="UPI references to match" href="/admin/players/payments" accent={(unpaid ?? 0) > 0} />
           <Stat label="Approved" value={s.players.approved} note={`${s.players.rejected} rejected`} href="/admin/players?status=approved" />
           <Stat label="Auction eligible" value={s.players.eligible} note={`${s.lots.total} in auction pools`} href="/admin/players?eligible=1" />
         </div>

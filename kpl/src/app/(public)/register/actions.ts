@@ -17,7 +17,7 @@ const EXT: Record<string, string> = {
 
 const uploadRequest = z.object({
   submission_token: z.uuid(),
-  kind: z.enum(["photo", "action_photo", "document"]),
+  kind: z.enum(["photo", "payment_proof"]),
   mime_type: z.string(),
   size_bytes: z.number().int().positive(),
 });
@@ -35,7 +35,7 @@ export async function requestUploadUrl(
   const { submission_token, kind, mime_type, size_bytes } = parsed.data;
   const rule = UPLOAD_RULES[kind as UploadKind];
   if (!(rule.mimes as readonly string[]).includes(mime_type)) {
-    return { ok: false, error: kind === "document" ? "Upload a PDF, JPG, PNG or WebP file." : "Upload a JPG, PNG or WebP image." };
+    return { ok: false, error: kind === "payment_proof" ? "Upload a JPG, PNG, WebP or PDF file." : "Upload a JPG, PNG or WebP image." };
   }
   if (size_bytes > rule.maxBytes) return { ok: false, error: `Files must be smaller than ${rule.maxBytes / 1024 / 1024} MB.` };
 
@@ -81,7 +81,7 @@ export async function submitRegistration(
   if (!parsed.success) {
     return { ok: false, error: "Some details need your attention.", fieldErrors: fieldErrors(parsed.error) };
   }
-  const { submission_token: token, personal, cricket, uploads } = parsed.data;
+  const { submission_token: token, photo, payment_proof, ...details } = parsed.data;
 
   const ip = await clientIp();
   if (!(await rateLimit("reg-submit", ip, 8, 3600))) {
@@ -89,35 +89,33 @@ export async function submitRegistration(
   }
 
   const photoRule = UPLOAD_RULES.photo;
-  const photo = uploads.photo!;
-  const photoCheck = await verifyUpload(photoRule.bucket, photo.path, token, "photo", photoRule.mimes, photoRule.maxBytes);
-  if (!photoCheck) return { ok: false, error: "Your profile photo did not upload correctly. Upload it again.", fieldErrors: { "uploads.photo": ["Upload this photo again"] } };
+  const photoCheck = await verifyUpload(photoRule.bucket, photo!.path, token, "photo", photoRule.mimes, photoRule.maxBytes);
+  if (!photoCheck) return { ok: false, error: "Your photo did not upload correctly. Upload it again.", fieldErrors: { photo: ["Upload this photo again"] } };
 
-  if (uploads.action_photo) {
-    const ok = await verifyUpload(photoRule.bucket, uploads.action_photo.path, token, "action_photo", photoRule.mimes, photoRule.maxBytes);
-    if (!ok) return { ok: false, error: "Your action photo did not upload correctly. Upload it again or remove it." };
-  }
-  const docRule = UPLOAD_RULES.document;
-  const documents = [];
-  for (const d of uploads.documents) {
-    const ok = await verifyUpload(docRule.bucket, d.path, token, "document", docRule.mimes, docRule.maxBytes);
-    if (!ok) return { ok: false, error: `“${d.file_name}” did not upload correctly. Upload it again or remove it.` };
-    documents.push({ doc_type: d.doc_type, file_path: d.path, file_name: d.file_name, mime_type: ok.type, size_bytes: ok.size });
+  if (payment_proof) {
+    const rule = UPLOAD_RULES.payment_proof;
+    const ok = await verifyUpload(rule.bucket, payment_proof.path, token, "payment_proof", rule.mimes, rule.maxBytes);
+    if (!ok) return { ok: false, error: "Your payment screenshot did not upload correctly. Upload it again or remove it.", fieldErrors: { payment_proof: ["Upload this again or remove it"] } };
   }
 
-  const supabase = createAdminClient();
-  const { data, error } = await supabase.rpc("submit_registration", {
+  const { data, error } = await createAdminClient().rpc("submit_registration", {
     p: {
       submission_token: token,
-      ...personal,
-      ...cricket,
-      experience_years: cricket.experience_years ?? null,
-      photo_path: photo.path,
-      action_photo_path: uploads.action_photo?.path ?? null,
-      documents,
+      full_name: details.full_name,
+      flat_number: details.flat_number,
+      jersey_name: details.jersey_name,
+      tshirt_size: details.tshirt_size,
+      photo_path: photo!.path,
+      payment_utr: details.payment_utr,
+      payment_proof_path: payment_proof?.path ?? null,
     },
   });
-  if (error) return { ok: false, error: friendlyError(error) };
+  if (error) {
+    const message = friendlyError(error);
+    if (/KPL_DUPLICATE_UTR/.test(error.message)) return { ok: false, error: message, fieldErrors: { payment_utr: [message] } };
+    if (/KPL_DUPLICATE_PLAYER/.test(error.message)) return { ok: false, error: message, fieldErrors: { flat_number: [message] } };
+    return { ok: false, error: message };
+  }
 
   const result = data as { player_id: string; registration_id: string; created_at: string; duplicate_submission: boolean };
   if (!result.duplicate_submission) {
@@ -129,8 +127,11 @@ export async function submitRegistration(
 export interface StatusResult {
   registration_id: string;
   full_name: string;
-  playing_role: string;
+  jersey_name: string | null;
+  tshirt_size: string | null;
   status: string;
+  payment_status: string;
+  payment_note: string | null;
   status_reason: string | null;
   submitted_at: string;
   reviewed_at: string | null;
@@ -150,12 +151,11 @@ export async function lookupStatus(
   }
   const { data, error } = await createAdminClient().rpc("check_registration_status", {
     p_registration_id: parsed.data.registration_id,
-    p_mobile: parsed.data.mobile,
-    p_dob: parsed.data.date_of_birth,
+    p_flat: parsed.data.flat_number,
   });
   if (error) return { ok: false, error: friendlyError(error) };
   if (!data) {
-    return { ok: false, error: "We couldn't find a registration with those details. Check your Registration ID, mobile number and date of birth." };
+    return { ok: false, error: "We couldn't find a registration with those details. Check your Registration ID and flat number." };
   }
   return { ok: true, data: data as StatusResult };
 }

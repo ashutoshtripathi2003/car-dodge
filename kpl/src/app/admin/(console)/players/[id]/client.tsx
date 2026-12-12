@@ -12,11 +12,13 @@ import { PhotoUploader } from "@/components/admin/photo-uploader";
 import { formatDateTime } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { Player } from "@/lib/types";
-import { addNote, bulkSetArchived, bulkSetEligibility, openDocument, setPlayerPhoto, setPlayerStatus, updatePlayer } from "../actions";
+import {
+  addNote, bulkSetArchived, bulkSetEligibility, openDocument, openPaymentProof, setPaymentStatus, setPlayerPhoto, setPlayerStatus, updatePlayer,
+} from "../actions";
 
 type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | null;
 
-export function PlayerControls({ player }: { player: { id: string; status: string; auction_eligible: boolean; is_archived: boolean; in_squad: boolean } }) {
+export function PlayerControls({ player }: { player: { id: string; status: string; auction_eligible: boolean; is_archived: boolean; in_squad: boolean; paid: boolean } }) {
   const router = useRouter();
   const [pending, setPending] = useState<Pending>(null);
   const [busy, start] = useTransition();
@@ -44,10 +46,18 @@ export function PlayerControls({ player }: { player: { id: string; status: strin
       ) : (
         <>
           {statuses.map((s) => (
-            <Button key={s} size="sm" variant={s === "approved" ? "gold" : s === "rejected" ? "danger" : "subtle"} onClick={() => setPending({ kind: "status", status: s })}>
+            <Button
+              key={s}
+              size="sm"
+              variant={s === "approved" ? "gold" : s === "rejected" ? "danger" : "subtle"}
+              disabled={s === "approved" && !player.paid}
+              title={s === "approved" && !player.paid ? "Verify the payment first" : undefined}
+              onClick={() => setPending({ kind: "status", status: s })}
+            >
               {s === "approved" ? "Approve" : s === "rejected" ? "Reject" : s === "incomplete" ? "Mark incomplete" : "Move to review"}
             </Button>
           ))}
+          {!player.paid && player.status !== "approved" && <span className="px-1 text-xs text-steel">Verify the payment to approve.</span>}
           <span className="mx-1 h-6 w-px bg-line" aria-hidden />
           {player.status === "approved" && !player.is_archived && (
             <Button size="sm" variant="subtle" onClick={() => setPending({ kind: "eligible", value: !player.auction_eligible })}>
@@ -75,13 +85,15 @@ export function PlayerControls({ player }: { player: { id: string; status: strin
   );
 }
 
-export function PlayerEditor({ player, photoUrl, actionPhotoUrl }: { player: Player; photoUrl: string | null; actionPhotoUrl: string | null }) {
+export function PlayerEditor({ player, photoUrl }: { player: Player; photoUrl: string | null }) {
   const initial: PlayerFormValues = {
-    full_name: player.full_name, date_of_birth: player.date_of_birth, gender: player.gender ?? "", mobile: player.mobile,
-    whatsapp: player.whatsapp ?? "", email: player.email ?? "", city: player.city, address: player.address ?? "",
-    playing_role: player.playing_role, batting_style: player.batting_style, bowling_style: player.bowling_style,
-    experience_years: player.experience_years?.toString() ?? "", skill_level: player.skill_level, preferred_position: player.preferred_position ?? "",
-    experience_summary: player.experience_summary ?? "", previous_tournaments: player.previous_tournaments ?? "", achievements: player.achievements ?? "",
+    full_name: player.full_name,
+    flat_number: player.flat_number ?? "",
+    jersey_name: player.jersey_name ?? "",
+    tshirt_size: player.tshirt_size ?? "",
+    playing_role: player.playing_role ?? "",
+    payment_utr: player.payment_utr ?? "",
+    payment_status: player.payment_status,
     status: player.status,
   };
   return (
@@ -90,18 +102,110 @@ export function PlayerEditor({ player, photoUrl, actionPhotoUrl }: { player: Pla
       submitLabel="Save changes"
       onSubmit={(v) => updatePlayer(player.id, v)}
       before={
-        <div className="flex flex-wrap gap-8">
-          <div>
-            <p className="mb-2 text-sm font-medium text-mist">Profile photo</p>
-            <PhotoUploader url={photoUrl} onUploaded={async (path) => { const r = await setPlayerPhoto(player.id, path, "photo"); if (r.ok) toast.success(r.message); else toast.error(r.error); }} />
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-medium text-mist">Action photo</p>
-            <PhotoUploader url={actionPhotoUrl} label="Upload action photo" onUploaded={async (path) => { const r = await setPlayerPhoto(player.id, path, "action_photo"); if (r.ok) toast.success(r.message); else toast.error(r.error); }} />
-          </div>
+        <div>
+          <p className="mb-2 text-sm font-medium text-mist">Photo</p>
+          <PhotoUploader url={photoUrl} onUploaded={async (path) => { const r = await setPlayerPhoto(player.id, path, "photo"); if (r.ok) toast.success(r.message); else toast.error(r.error); }} />
         </div>
       }
     />
+  );
+}
+
+type PaymentAction = "verified" | "rejected" | "offline";
+
+export function PaymentPanel({
+  player, fee, canReview,
+}: {
+  player: Pick<Player, "id" | "payment_status" | "payment_utr" | "payment_amount" | "payment_proof_path" | "payment_note" | "payment_verified_at" | "status">;
+  fee: number;
+  canReview: boolean;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState<PaymentAction | null>(null);
+  const [busy, start] = useTransition();
+  const [opening, setOpening] = useState(false);
+
+  function run(note: string) {
+    if (!pending) return;
+    start(async () => {
+      const res = await setPaymentStatus({ ids: [player.id], status: pending, note: note || undefined });
+      if (res.ok) {
+        toast.success(res.message);
+        setPending(null);
+        router.refresh();
+      } else toast.error(res.error);
+    });
+  }
+  async function openProof() {
+    setOpening(true);
+    const res = await openPaymentProof(player.id);
+    setOpening(false);
+    if (res.ok && res.data) window.open(res.data, "_blank", "noopener,noreferrer");
+    else if (!res.ok) toast.error(res.error);
+  }
+
+  const amount = player.payment_amount ?? fee;
+  const options = (["verified", "rejected", "offline"] as const).filter((s) => s !== player.payment_status);
+  return (
+    <div className="space-y-4 p-5">
+      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[140px_1fr]">
+        <dt className="text-steel">Status</dt>
+        <dd>{label(player.payment_status)}{player.payment_verified_at && player.payment_status !== "pending" ? `, ${formatDateTime(player.payment_verified_at)}` : ""}</dd>
+        {player.payment_utr && (
+          <>
+            <dt className="text-steel">UPI reference</dt>
+            <dd className="font-display text-xl tracking-[0.08em] tabular">{player.payment_utr}</dd>
+            <dt className="text-steel">Amount due</dt>
+            <dd>₹{amount.toLocaleString("en-IN")}</dd>
+          </>
+        )}
+        {player.payment_note && (
+          <>
+            <dt className="text-steel">Note</dt>
+            <dd className="whitespace-pre-line">{player.payment_note}</dd>
+          </>
+        )}
+      </dl>
+      {player.payment_status === "pending" && (
+        <p className="rounded-lg border border-line bg-ink/50 p-3 text-sm text-mist">
+          Find UPI reference {player.payment_utr} for ₹{amount.toLocaleString("en-IN")} in the committee&rsquo;s bank or UPI app before verifying. A screenshot alone is not proof of payment.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {player.payment_proof_path && (
+          <Button size="sm" variant="outline" loading={opening} onClick={openProof}>
+            <FileText className="size-4" aria-hidden /> Open screenshot
+          </Button>
+        )}
+        {canReview && options.map((s) => (
+          <Button
+            key={s}
+            size="sm"
+            variant={s === "verified" ? "gold" : s === "rejected" ? "danger" : "subtle"}
+            disabled={s === "rejected" && player.status === "approved"}
+            onClick={() => setPending(s)}
+          >
+            {s === "verified" ? "Payment found: verify" : s === "rejected" ? "Payment not found" : "Mark paid offline"}
+          </Button>
+        ))}
+      </div>
+      <ConfirmDialog
+        open={Boolean(pending)}
+        onClose={() => setPending(null)}
+        onConfirm={run}
+        busy={busy}
+        requireReason={pending === "rejected"}
+        reasonLabel={pending === "rejected" ? "Message for the player (shown on their status page)" : "Note (optional)"}
+        title={pending === "verified" ? "Verify this payment?" : pending === "rejected" ? "Mark this payment as not found?" : "Mark as paid offline?"}
+        description={
+          pending === "verified" ? `Only verify after you have seen UPI reference ${player.payment_utr ?? ""} for ₹${amount.toLocaleString("en-IN")} in the bank account.`
+          : pending === "rejected" ? "The player sees your message when they check their status."
+          : "Use this when the player paid in cash or by another method the committee has received."
+        }
+        confirmLabel={pending === "verified" ? "Verify payment" : pending === "rejected" ? "Payment not found" : "Mark paid offline"}
+        tone={pending === "rejected" ? "danger" : "gold"}
+      />
+    </div>
   );
 }
 

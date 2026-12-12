@@ -2,7 +2,9 @@
 const CODES: Record<string, string> = {
   KPL_DUPLICATE_MOBILE: "This mobile number is already registered. Use Registration Status to check your application.",
   KPL_DUPLICATE_EMAIL: "This email address is already registered. Use Registration Status to check your application.",
-  KPL_DUPLICATE_PLAYER: "A player with this name and date of birth is already registered.",
+  KPL_DUPLICATE_PLAYER: "A player with this name and flat number is already registered. Use Registration Status to check it.",
+  KPL_DUPLICATE_UTR: "This UPI reference number has already been used for another registration. Check the number in your payment app.",
+  KPL_PAYMENTS_NOT_SET_UP: "Online payment is not set up yet, so registrations cannot be accepted. Contact the organising committee.",
   KPL_DUPLICATE_SUBMISSION: "This registration was already submitted.",
   KPL_REGISTRATION_CLOSED: "Registrations are closed.",
   KPL_AGE_OUT_OF_RANGE: "Your age is outside the eligibility range for KPL 2027.",

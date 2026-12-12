@@ -7,7 +7,7 @@ import { PlayerAvatar } from "@/components/public/player-avatar";
 import { EmptyState } from "@/components/ui/misc";
 import { getAuctionSettingsPublic, getFixtures, getPointsTable, getSquad, getTeam } from "@/lib/public-data";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { label, PLAYING_ROLES } from "@/lib/labels";
+import { label, PLAYING_ROLES, type PlayingRole } from "@/lib/labels";
 import { signPaths } from "@/lib/storage";
 
 export const revalidate = 60;
@@ -63,13 +63,13 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
           </EmptyState>
         ) : (
           <div className="mt-8 space-y-10">
-            {PLAYING_ROLES.map((role) => {
-              const players = squad.filter((p) => p.playing_role === role);
+            {[...PLAYING_ROLES, null].map((role) => {
+              const players = squad.filter((p) => (role ? p.playing_role === role : !PLAYING_ROLES.includes(p.playing_role as PlayingRole)));
               if (!players.length) return null;
               return (
-                <section key={role}>
+                <section key={role ?? "other"}>
                   <h3 className="mb-4 text-sm font-semibold text-steel">
-                    {label(role)}s <span className="text-mist">({players.length})</span>
+                    {role ? `${label(role)}s` : "Players"} <span className="text-mist">({players.length})</span>
                   </h3>
                   <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {players.map((p) => (
@@ -80,8 +80,8 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                             {p.full_name}
                             {p.is_captain && <Crown className="size-4 text-gold" aria-label="Captain" />}
                           </p>
-                          <p className="text-sm text-steel">{label(p.batting_style)} bat</p>
-                          <p className="text-sm text-steel">{label(p.bowling_style)}</p>
+                          {p.batting_style && <p className="text-sm text-steel">{label(p.batting_style)} bat</p>}
+                          {p.bowling_style && <p className="text-sm text-steel">{label(p.bowling_style)}</p>}
                           {p.price !== null && p.acquisition === "auction" && (
                             <p className="mt-1 font-display text-lg font-bold text-gold-light tabular">{formatMoney(p.price, symbol)}</p>
                           )}

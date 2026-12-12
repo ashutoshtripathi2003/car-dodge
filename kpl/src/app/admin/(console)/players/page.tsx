@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Upload } from "lucide-react";
+import { Plus, IndianRupee, Upload } from "lucide-react";
 import { requireAdmin, can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/misc";
@@ -20,7 +20,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
   const { data, count, error } = await playersQuery(
     supabase,
     f,
-    "id, registration_id, full_name, age, mobile, city, playing_role, batting_style, bowling_style, status, auction_eligible, auction_status, team_short_name, is_archived, source, created_at",
+    "id, registration_id, full_name, flat_number, jersey_name, tshirt_size, playing_role, payment_status, payment_utr, status, auction_eligible, auction_status, team_short_name, is_archived, source, created_at",
     true,
   ).range(from, from + PAGE_SIZE - 1);
   const total = count ?? 0;
@@ -34,6 +34,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
         actions={
           can(ctx, "review_players") && (
             <>
+              <Link href="/admin/players/payments" className={buttonClass("outline")}><IndianRupee className="size-4" aria-hidden /> Check payments</Link>
               <Link href="/admin/players/import" className={buttonClass("outline")}><Upload className="size-4" aria-hidden /> Import</Link>
               <Link href="/admin/players/new" className={buttonClass("gold")}><Plus className="size-4" aria-hidden /> Add player</Link>
             </>

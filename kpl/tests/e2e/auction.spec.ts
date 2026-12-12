@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hasAdmin, markToastsRead, mobile, nextToast, runId, runTag, signIn } from "./helpers";
+import { hasAdmin, markToastsRead, nextToast, runId, runTag, signIn } from "./helpers";
 
 test.skip(!hasAdmin, "Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run auction tests");
 
@@ -11,18 +11,20 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   const tag = run.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(-4).padStart(4, "X");
   await signIn(page);
 
-  // Two teams.
+  // Two teams. The league allows four active teams, so they are hidden again at the end.
   const teams = [[`Alpha ${run}`, `A${tag.slice(0, 3)}`], [`Bravo ${run}`, `B${tag.slice(0, 3)}`]];
+  const teamUrls: string[] = [];
   for (const [name, short] of teams) {
     await page.goto("/admin/teams/new");
     await page.getByLabel("Team name").fill(name);
     await page.getByLabel("Short name").fill(short);
     await page.getByRole("button", { name: /Create team/ }).click();
     await page.waitForURL(/\/admin\/teams\/[0-9a-f-]{36}/);
+    teamUrls.push(page.url());
   }
 
-  // Three approved, auction-eligible players from a spreadsheet.
-  const csv = ["Name,DOB,Mobile,Role", ...["Opener", "Spinner", "Keeper"].map((r, i) => `Auto ${r} ${letters},0${i + 1}/02/1996,${mobile()},${["Batsman", "Bowler", "Wicketkeeper"][i]}`)].join("\n");
+  // Three approved, auction-eligible players from a spreadsheet (paid offline, so no payment check is needed).
+  const csv = ["Name,Flat,Jersey Name,Size,Role", ...["Opener", "Spinner", "Keeper"].map((r, i) => `Auto ${r} ${letters},E-${tag}${i},${r.toUpperCase()},${["M", "L", "XL"][i]},${["Batsman", "Bowler", "Wicketkeeper"][i]}`)].join("\n");
   await page.goto("/admin/players/import");
   await page.locator("input[type=file]").setInputFiles({ name: "players.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByText("Match columns")).toBeVisible();
@@ -87,4 +89,11 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   await dialog(page).locator("textarea").fill("End-to-end test reversal");
   await dialog(page).getByRole("button", { name: "Reverse sale" }).click();
   expect(await nextToast(page)).toContain("Sale reversed");
+
+  for (const url of teamUrls) {
+    await page.goto(url);
+    await page.uncheck("#tm-active");
+    await page.getByRole("button", { name: "Save team" }).click();
+    expect(await nextToast(page)).toMatch(/saved/i);
+  }
 });

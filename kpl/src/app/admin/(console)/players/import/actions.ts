@@ -2,22 +2,16 @@
 
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
-import { REGISTRATION_STATUSES, PLAYING_ROLES, BATTING_STYLES, BOWLING_STYLES, SKILL_LEVELS } from "@/lib/labels";
+import { REGISTRATION_STATUSES, PLAYING_ROLES, TSHIRT_SIZES } from "@/lib/labels";
 
 const row = z.object({
   registration_id: z.string().regex(/^[A-Z0-9]{2,10}-\d{3,6}$/).nullable(),
   full_name: z.string().min(2).max(120),
-  date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  mobile: z.string().regex(/^[6-9]\d{9}$/),
-  whatsapp: z.string().regex(/^[6-9]\d{9}$/).nullable(),
-  email: z.email().nullable(),
-  city: z.string().max(80).nullable(),
-  playing_role: z.enum(PLAYING_ROLES),
-  batting_style: z.enum(BATTING_STYLES).nullable(),
-  bowling_style: z.enum(BOWLING_STYLES).nullable(),
-  skill_level: z.enum(SKILL_LEVELS).nullable(),
-  experience_years: z.number().int().min(0).max(60).nullable(),
-  experience_summary: z.string().max(2000).nullable(),
+  flat_number: z.string().regex(/^[A-Z0-9][A-Z0-9 /.-]{0,19}$/),
+  jersey_name: z.string().regex(/^[A-Z][A-Z .'-]{0,14}$/).nullable(),
+  tshirt_size: z.enum(TSHIRT_SIZES).nullable(),
+  playing_role: z.enum(PLAYING_ROLES).nullable(),
+  payment_utr: z.string().regex(/^\d{12}$/).nullable(),
 });
 export type ImportRow = z.infer<typeof row>;
 

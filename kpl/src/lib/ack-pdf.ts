@@ -7,11 +7,11 @@ export interface AckData {
   registration_id: string;
   full_name: string;
   submitted_at: string;
-  playing_role?: string;
-  batting_style?: string;
-  bowling_style?: string;
-  mobile?: string;
-  city?: string;
+  flat_number?: string | null;
+  jersey_name?: string | null;
+  tshirt_size?: string | null;
+  payment?: string;
+  payment_status?: string;
   status?: string;
   tournament: string;
 }
@@ -47,12 +47,12 @@ export async function downloadAcknowledgement(d: AckData) {
   const rows: [string, string | undefined][] = [
     ["Player name", d.full_name],
     ["Submitted on", fmt(d.submitted_at)],
-    ["Playing role", d.playing_role && label(d.playing_role)],
-    ["Batting style", d.batting_style && label(d.batting_style)],
-    ["Bowling style", d.bowling_style && label(d.bowling_style)],
-    ["Mobile", d.mobile && `+91 ${d.mobile.slice(0, 5)} ${d.mobile.slice(5)}`],
-    ["City", d.city],
-    ["Current status", d.status ? label(d.status) : "Submitted"],
+    ["Flat number", d.flat_number ?? undefined],
+    ["Name on jersey", d.jersey_name ?? undefined],
+    ["T-shirt size", d.tshirt_size ?? undefined],
+    ["Payment", d.payment],
+    ["Payment check", d.payment_status && (d.payment_status === "pending" ? "Being checked by the committee" : label(d.payment_status))],
+    ["Registration status", d.status ? label(d.status) : "Submitted"],
   ];
   let y = 104;
   doc.setFontSize(11);
@@ -73,8 +73,8 @@ export async function downloadAcknowledgement(d: AckData) {
   doc.setFontSize(10);
   doc.setTextColor(80, 90, 115);
   const note = doc.splitTextToSize(
-    "Keep this Registration ID safe. You will need it, with your mobile number and date of birth, to check your registration status online. " +
-      "Submitting a registration does not guarantee selection: the organising committee reviews every application before the player auction.",
+    "Keep this Registration ID safe. You will need it, with your flat number, to check your registration status online. " +
+      "The committee verifies every payment with the bank and reviews every registration before the player auction.",
     W - 36,
   );
   doc.text(note, 18, y + 8);

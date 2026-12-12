@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { PLAYING_ROLES, REGISTRATION_STATUSES } from "@/lib/labels";
+import { PAYMENT_STATUSES, PLAYING_ROLES, REGISTRATION_STATUSES, TSHIRT_SIZES } from "@/lib/labels";
 import type { createClient } from "@/lib/supabase/server";
 
 export const AUCTION_STATUS_FILTERS = ["eligible", "not_in_pool", "queued", "live", "sold", "unsold", "withdrawn"] as const;
@@ -9,11 +9,13 @@ export const playerFilterSchema = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
   status: z.enum(REGISTRATION_STATUSES).optional().catch(undefined),
   role: z.enum(PLAYING_ROLES).optional().catch(undefined),
+  payment: z.enum(PAYMENT_STATUSES).optional().catch(undefined),
+  size: z.enum(TSHIRT_SIZES).optional().catch(undefined),
   auction: z.enum(AUCTION_STATUS_FILTERS).optional().catch(undefined),
   eligible: z.enum(["1", "0"]).optional().catch(undefined),
   archived: z.enum(["1", "all"]).optional().catch(undefined),
   source: z.enum(["web", "admin", "import"]).optional().catch(undefined),
-  sort: z.enum(["newest", "oldest", "name", "id", "age"]).default("newest").catch("newest"),
+  sort: z.enum(["newest", "oldest", "name", "id", "flat"]).default("newest").catch("newest"),
   page: z.coerce.number().int().min(1).max(10000).default(1).catch(1),
 });
 export type PlayerFilters = z.infer<typeof playerFilterSchema>;
@@ -32,6 +34,8 @@ export function playersQuery(supabase: Supa, f: PlayerFilters, columns = "*", co
   else if (f.archived !== "all") q = q.eq("is_archived", false);
   if (f.status) q = q.eq("status", f.status);
   if (f.role) q = q.eq("playing_role", f.role);
+  if (f.payment) q = q.eq("payment_status", f.payment);
+  if (f.size) q = q.eq("tshirt_size", f.size);
   if (f.source) q = q.eq("source", f.source);
   if (f.eligible === "1") q = q.eq("auction_eligible", true);
   if (f.eligible === "0") q = q.eq("auction_eligible", false);
@@ -41,8 +45,8 @@ export function playersQuery(supabase: Supa, f: PlayerFilters, columns = "*", co
     const term = f.q.replace(/[%,()*\\:."]/g, " ").trim();
     const digits = term.replace(/\D/g, "");
     if (term) {
-      const ors = [`full_name.ilike.%${term}%`, `registration_id.ilike.%${term}%`, `city.ilike.%${term}%`, `email.ilike.%${term}%`];
-      if (digits.length >= 4) ors.push(`mobile.ilike.%${digits}%`);
+      const ors = [`full_name.ilike.%${term}%`, `registration_id.ilike.%${term}%`, `flat_number.ilike.%${term}%`, `jersey_name.ilike.%${term}%`];
+      if (digits.length >= 4) ors.push(`payment_utr.ilike.%${digits}%`, `mobile.ilike.%${digits}%`);
       q = q.or(ors.join(","));
     }
   }
@@ -51,7 +55,7 @@ export function playersQuery(supabase: Supa, f: PlayerFilters, columns = "*", co
     oldest: ["created_at", true],
     name: ["full_name", true],
     id: ["registration_id", true],
-    age: ["date_of_birth", false],
+    flat: ["flat_number", true],
   };
   const [col, asc] = order[f.sort];
   return q.order(col, { ascending: asc }).order("id", { ascending: true });

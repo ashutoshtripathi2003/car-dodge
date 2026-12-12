@@ -17,7 +17,7 @@ import { addToPool, orderPoolByCategory, removeFromPool, reorderPool, searchPool
 
 export interface PoolLot {
   id: string; sequence: number; status: string; base_price: number; category_id: string | null; round: number; sold_price: number | null; sold_team: string | null;
-  bid_count: number; player_id: string; registration_id: string; full_name: string; playing_role: string; city: string | null;
+  bid_count: number; player_id: string; registration_id: string; full_name: string; playing_role: string | null; city: string | null;
 }
 interface Category { id: string; name: string; color: string; base_price: number; sort_order: number }
 
@@ -208,7 +208,7 @@ function EditLots({ ids, categories, onClose, onDone }: { ids: string[]; categor
   );
 }
 
-interface Candidate { id: string; registration_id: string; full_name: string; playing_role: string; city: string | null; skill_level: string | null }
+interface Candidate { id: string; registration_id: string; full_name: string; playing_role: string | null; city: string | null; skill_level: string | null }
 
 function AddPlayers({ auctionId, categories, symbol, defaultPrice, onClose }: { auctionId: string; categories: Category[]; symbol: string; defaultPrice: number; onClose: () => void }) {
   const router = useRouter();

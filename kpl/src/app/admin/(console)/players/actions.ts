@@ -2,8 +2,8 @@
 
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
-import { adminPlayerSchema, normalizeMobile } from "@/lib/validation";
-import { REGISTRATION_STATUSES } from "@/lib/labels";
+import { adminPlayerSchema } from "@/lib/validation";
+import { PAYMENT_STATUSES, REGISTRATION_STATUSES } from "@/lib/labels";
 
 const ids = z.array(z.uuid()).min(1, "Select at least one player").max(1000);
 const REVALIDATE = ["/admin/players", "/admin"];
@@ -39,39 +39,32 @@ export async function bulkSetArchived(input: { ids: string[]; archived: boolean 
   }, { revalidate: REVALIDATE });
 }
 
-function cleanPlayer(d: z.infer<typeof adminPlayerSchema>) {
+type PlayerInput = z.infer<typeof adminPlayerSchema>;
+
+function cleanPlayer(d: Omit<PlayerInput, "status" | "payment_status">) {
   return {
     full_name: d.full_name,
-    date_of_birth: d.date_of_birth,
-    gender: d.gender ?? null,
-    mobile: d.mobile,
-    whatsapp: d.whatsapp ?? null,
-    email: d.email ?? null,
-    city: d.city,
-    address: d.address ?? null,
+    flat_number: d.flat_number,
+    jersey_name: d.jersey_name,
+    tshirt_size: d.tshirt_size,
     playing_role: d.playing_role,
-    batting_style: d.batting_style,
-    bowling_style: d.bowling_style,
-    experience_years: d.experience_years ?? null,
-    experience_summary: d.experience_summary ?? null,
-    previous_tournaments: d.previous_tournaments ?? null,
-    achievements: d.achievements ?? null,
-    preferred_position: d.preferred_position ?? null,
-    skill_level: d.skill_level,
+    payment_utr: d.payment_utr,
   };
 }
 
-async function duplicateCheck(supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>, d: { mobile: string; email?: string; full_name: string; date_of_birth: string }, exceptId?: string) {
-  const mobile = normalizeMobile(d.mobile);
-  let q = supabase.from("players").select("registration_id, full_name, mobile, email, date_of_birth")
-    .or([`mobile.eq.${mobile}`, d.email ? `email.eq.${d.email.toLowerCase().replace(/[,()]/g, "")}` : null].filter(Boolean).join(","));
+type Client = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
+
+/** Friendly duplicate messages before the database's unique indexes would refuse the row. */
+async function duplicateCheck(supabase: Client, d: { full_name: string; flat_number: string; payment_utr: string | null }, exceptId?: string) {
+  let q = supabase.from("players").select("id, registration_id, full_name, flat_number").ilike("full_name", d.full_name.replace(/[%_\\]/g, "")).eq("flat_number", d.flat_number);
   if (exceptId) q = q.neq("id", exceptId);
   const { data } = await q.limit(1);
-  if (data?.length) {
-    const m = data[0];
-    return m.mobile === mobile
-      ? `Mobile number already used by ${m.registration_id} (${m.full_name}).`
-      : `Email already used by ${m.registration_id} (${m.full_name}).`;
+  if (data?.length) return `${data[0].registration_id} is already registered with this name and flat number.`;
+  if (d.payment_utr) {
+    let u = supabase.from("players").select("registration_id, full_name").eq("payment_utr", d.payment_utr);
+    if (exceptId) u = u.neq("id", exceptId);
+    const { data: utr } = await u.limit(1);
+    if (utr?.length) return `UPI reference ${d.payment_utr} is already used by ${utr[0].registration_id} (${utr[0].full_name}).`;
   }
   return null;
 }
@@ -79,10 +72,10 @@ async function duplicateCheck(supabase: Awaited<ReturnType<typeof import("@/lib/
 export async function updatePlayer(id: string, input: unknown) {
   return adminAction("review_players", async ({ supabase }) => {
     z.uuid().parse(id);
-    const d = adminPlayerSchema.omit({ status: true }).parse(input);
+    const d = adminPlayerSchema.omit({ status: true, payment_status: true }).parse(input);
     const dup = await duplicateCheck(supabase, d, id);
     if (dup) return { ok: false as const, error: dup };
-    must(await supabase.from("players").update(cleanPlayer({ ...d, status: "approved" })).eq("id", id).select("id").single());
+    must(await supabase.from("players").update(cleanPlayer(d)).eq("id", id).select("id").single());
     return { ok: true as const, message: "Player details saved." };
   }, { revalidate: [`/admin/players/${id}`, "/admin/players"] });
 }
@@ -100,7 +93,15 @@ export async function createPlayer(input: unknown, photoPath?: string | null) {
     const row = must(
       await supabase
         .from("players")
-        .insert({ ...cleanPlayer(d), status: d.status, source: "admin", photo_path: photoPath ?? null, consent_at: null, reviewed_by: ctx.userId })
+        .insert({
+          ...cleanPlayer(d),
+          payment_status: d.payment_status,
+          status: d.status,
+          source: "admin",
+          photo_path: photoPath ?? null,
+          consent_at: null,
+          reviewed_by: ctx.userId,
+        })
         .select("id, registration_id")
         .single(),
     ) as { id: string; registration_id: string };
@@ -137,5 +138,64 @@ export async function openDocument(docId: string) {
     if (error || !data) return { ok: false as const, error: "The document could not be opened." };
     await audit("player.document_viewed", "player", doc.player_id, { document: doc.file_name });
     return { ok: true as const, data: data.signedUrl };
+  });
+}
+
+/** Mark payments verified (matched with the bank), rejected (not found) or paid offline. */
+export async function setPaymentStatus(input: { ids: string[]; status: string; note?: string }) {
+  return adminAction("review_players", async ({ supabase }) => {
+    const p = z
+      .object({ ids, status: z.enum(PAYMENT_STATUSES).exclude(["pending"]), note: z.string().trim().max(500).optional() })
+      .parse(input);
+    if (p.status === "rejected" && !p.note) {
+      return { ok: false as const, error: "Tell the player why, for example that the reference number was not found.", fieldErrors: { note: ["Required when rejecting a payment"] } };
+    }
+    const n = must(await supabase.rpc("set_payment_status", { p_player_ids: p.ids, p_status: p.status, p_note: p.note || null })) as number;
+    const what = p.status === "verified" ? "verified" : p.status === "rejected" ? "marked not found" : "marked paid offline";
+    return { ok: true as const, data: n, message: `${n} payment${n === 1 ? "" : "s"} ${what}.` };
+  }, { revalidate: [...REVALIDATE, "/admin/players/payments"] });
+}
+
+/** Short-lived link to a player's payment screenshot. */
+export async function openPaymentProof(playerId: string) {
+  return adminAction("view_players", async ({ supabase, audit }) => {
+    z.uuid().parse(playerId);
+    const row = must(await supabase.from("players").select("id, payment_proof_path").eq("id", playerId).single()) as { id: string; payment_proof_path: string | null };
+    if (!row.payment_proof_path) return { ok: false as const, error: "This player did not upload a screenshot." };
+    const { data, error } = await supabase.storage.from("player-documents").createSignedUrl(row.payment_proof_path, 60);
+    if (error || !data) return { ok: false as const, error: "The screenshot could not be opened." };
+    await audit("player.payment_proof_viewed", "player", row.id, {});
+    return { ok: true as const, data: data.signedUrl };
+  });
+}
+
+const statementRow = z.object({ utr: z.string().regex(/^\d{12}$/), amountOk: z.boolean() });
+
+/**
+ * Match UPI reference numbers found in a bank statement against registrations
+ * still waiting for a payment check. Nothing is changed here; the administrator
+ * confirms the matches afterwards.
+ */
+export async function matchStatement(input: { rows: { utr: string; amountOk: boolean }[] }) {
+  return adminAction("review_players", async ({ supabase }) => {
+    const rows = z.array(statementRow).max(20000).parse(input.rows);
+    const byUtr = new Map<string, boolean>();
+    for (const r of rows) byUtr.set(r.utr, (byUtr.get(r.utr) ?? false) || r.amountOk);
+    const utrs = [...byUtr.keys()];
+    const matches: { id: string; registration_id: string; full_name: string; flat_number: string | null; payment_utr: string; amountOk: boolean }[] = [];
+    for (let i = 0; i < utrs.length; i += 300) {
+      const chunk = utrs.slice(i, i + 300);
+      const data = must(
+        await supabase
+          .from("players")
+          .select("id, registration_id, full_name, flat_number, payment_utr")
+          .eq("payment_status", "pending")
+          .eq("is_archived", false)
+          .in("payment_utr", chunk),
+      ) as { id: string; registration_id: string; full_name: string; flat_number: string | null; payment_utr: string }[];
+      for (const m of data) matches.push({ ...m, amountOk: byUtr.get(m.payment_utr) ?? false });
+    }
+    matches.sort((a, b) => a.registration_id.localeCompare(b.registration_id));
+    return { ok: true as const, data: { matches, scanned: utrs.length } };
   });
 }

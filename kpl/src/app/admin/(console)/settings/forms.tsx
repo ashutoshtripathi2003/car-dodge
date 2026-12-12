@@ -73,8 +73,8 @@ export function WebsiteForm({ initial }: { initial: Website }) {
 }
 
 type Rules = {
-  registration_open: boolean; registration_deadline: string; registration_prefix: string; min_age: string; max_age: string; require_gender: boolean;
-  require_address: boolean; require_id_document: boolean; publish_auction_results: boolean; show_auction_prices: boolean; overs_per_innings: string;
+  registration_open: boolean; registration_deadline: string; registration_prefix: string; registration_fee: string; upi_id: string;
+  upi_payee_name: string; max_teams: string; publish_auction_results: boolean; show_auction_prices: boolean; overs_per_innings: string;
   points_for_win: string; points_for_tie: string; points_for_no_result: string;
 };
 
@@ -91,13 +91,20 @@ export function RulesForm({ initial }: { initial: Rules }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Closes at (IST)" htmlFor="rl-registration_deadline" error={errors.registration_deadline} hint="Optional"><Input type="datetime-local" {...t("registration_deadline")} /></Field>
           <Field label="Registration ID prefix" htmlFor="rl-registration_prefix" error={errors.registration_prefix} hint={`Next IDs look like ${v.registration_prefix || "KPL27"}-0001`}><Input {...t("registration_prefix")} /></Field>
-          <Field label="Minimum age" htmlFor="rl-min_age" error={errors.min_age}><Input type="number" {...t("min_age")} /></Field>
-          <Field label="Maximum age" htmlFor="rl-max_age" error={errors.max_age}><Input type="number" {...t("max_age")} /></Field>
+          <Field label="Registration fee (₹)" htmlFor="rl-registration_fee" error={errors.registration_fee}><Input type="number" min={1} inputMode="numeric" {...t("registration_fee")} /></Field>
+          <Field label="Number of teams" htmlFor="rl-max_teams" error={errors.max_teams} hint="New teams are refused past this"><Input type="number" min={2} max={20} {...t("max_teams")} /></Field>
         </div>
-        <div className="flex flex-wrap gap-6">
-          <Checkbox {...c("require_gender")} label="Gender is required" />
-          <Checkbox {...c("require_address")} label="Address is required" />
-          <Checkbox {...c("require_id_document")} label="An identity document is required" />
+      </fieldset>
+      <fieldset className="space-y-4">
+        <legend className="mb-1 text-sm font-semibold">UPI payment</legend>
+        <p className="max-w-2xl text-sm text-steel">
+          Players scan a QR code for this UPI ID, pay the fee, and enter the 12-digit UPI reference (UTR) from their payment app.
+          Use the committee&apos;s bank account or a business UPI ID: some apps limit payments to personal UPI IDs opened from a link.
+          The registration form stays hidden until a UPI ID is saved.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="UPI ID" htmlFor="rl-upi_id" error={errors.upi_id} hint="For example kplcommittee@okaxis"><Input autoComplete="off" spellCheck={false} {...t("upi_id")} /></Field>
+          <Field label="Name shown to the payer" htmlFor="rl-upi_payee_name" error={errors.upi_payee_name} hint="Optional. Defaults to the tournament name"><Input {...t("upi_payee_name")} /></Field>
         </div>
       </fieldset>
       <fieldset className="space-y-3">

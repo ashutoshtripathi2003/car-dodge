@@ -1,71 +1,55 @@
 import { z } from "zod";
 import {
-  ANNOUNCEMENT_CATEGORIES, BATTING_STYLES, BOWLING_STYLES, DOCUMENT_TYPES, FIXTURE_STATUSES, GENDERS, PLAYING_ROLES,
-  REGISTRATION_STATUSES, RESULT_TYPES, SKILL_LEVELS, SPONSOR_TIERS, ADMIN_ROLES,
+  ANNOUNCEMENT_CATEGORIES, DOCUMENT_TYPES, FIXTURE_STATUSES, PLAYING_ROLES,
+  REGISTRATION_STATUSES, RESULT_TYPES, SPONSOR_TIERS, ADMIN_ROLES, TSHIRT_SIZES, PAYMENT_STATUSES,
 } from "./labels";
-
-export function normalizeMobile(input: string) {
-  let d = (input ?? "").replace(/\D/g, "");
-  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
-  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
-  return d;
-}
 
 const trimmed = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters`);
 const optionalText = (max: number) =>
   z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), trimmed(max).optional());
 
-export const mobileField = z
-  .string({ error: "Enter your mobile number" })
-  .transform(normalizeMobile)
-  .refine((v) => /^[6-9]\d{9}$/.test(v), "Enter a valid 10-digit mobile number");
+const collapse = (v: string) => v.trim().replace(/\s+/g, " ");
 
-const optionalMobile = z.preprocess(
-  (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-  mobileField.optional(),
-);
+export const nameField = z
+  .string({ error: "Enter your full name" })
+  .transform(collapse)
+  .pipe(
+    z
+      .string()
+      .min(2, "Enter your full name")
+      .max(120, "Keep your name under 120 characters")
+      .regex(/^[\p{L}][\p{L} .'-]*$/u, "Use letters, spaces, dots and hyphens only"),
+  );
 
-export const dobField = z
-  .string({ error: "Enter your date of birth" })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth")
-  .refine((v) => {
-    const d = new Date(`${v}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d < new Date() && d.getUTCFullYear() > 1930;
-  }, "Enter a valid date of birth");
+export const flatField = z
+  .string({ error: "Enter your flat number" })
+  .transform((v) => collapse(v).toUpperCase())
+  .pipe(
+    z
+      .string()
+      .min(1, "Enter your flat number")
+      .max(20, "Keep the flat number under 20 characters")
+      .regex(/^[A-Z0-9][A-Z0-9 /.-]*$/, "Use letters, digits and - or /, for example B-1203"),
+  );
 
-export const personalSchema = z.object({
-  full_name: z
-    .string({ error: "Enter your full name" })
-    .trim()
-    .min(2, "Enter your full name")
-    .max(120, "Keep your name under 120 characters")
-    .regex(/^[\p{L}][\p{L} .'-]*$/u, "Use letters, spaces, dots and hyphens only"),
-  date_of_birth: dobField,
-  gender: z.preprocess((v) => (v === "" ? undefined : v), z.enum(GENDERS).optional()),
-  mobile: mobileField,
-  whatsapp: optionalMobile,
-  email: z.preprocess(
-    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-    z.email("Enter a valid email address").max(160).optional(),
-  ),
-  city: z.string({ error: "Enter your city" }).trim().min(2, "Enter your city").max(80),
-  address: optionalText(500),
-});
+export const jerseyNameField = z
+  .string({ error: "Enter the name to print on your jersey" })
+  .transform((v) => collapse(v).toUpperCase())
+  .pipe(
+    z
+      .string()
+      .min(1, "Enter the name to print on your jersey")
+      .max(15, "Keep it to 15 characters or fewer")
+      .regex(/^[A-Z][A-Z .'-]*$/, "Use English letters, spaces, dots and hyphens only"),
+  );
 
-export const cricketSchema = z.object({
-  playing_role: z.enum(PLAYING_ROLES, { error: "Choose your playing role" }),
-  batting_style: z.enum(BATTING_STYLES, { error: "Choose your batting style" }),
-  bowling_style: z.enum(BOWLING_STYLES, { error: "Choose your bowling style" }),
-  experience_years: z.preprocess(
-    (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
-    z.number().int("Use whole years").min(0).max(60, "Enter a realistic number of years").optional(),
-  ),
-  experience_summary: optionalText(2000),
-  previous_tournaments: optionalText(2000),
-  achievements: optionalText(2000),
-  preferred_position: optionalText(120),
-  skill_level: z.enum(SKILL_LEVELS, { error: "Choose your skill level" }),
-});
+/** The 12-digit UPI reference number (UTR / UPI Ref No.) shown in every UPI app after paying. */
+export const utrField = z
+  .string({ error: "Enter the 12-digit UPI reference number" })
+  .transform((v) => v.replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^\d{12}$/, "Enter the 12-digit UPI reference number (digits only)"));
+
+export const tshirtSizeField = z.enum(TSHIRT_SIZES, { error: "Choose your T-shirt size" });
 
 export const uploadedFileSchema = z.object({
   path: z.string().min(10).max(300),
@@ -76,35 +60,25 @@ export const uploadedFileSchema = z.object({
 
 export const documentSchema = uploadedFileSchema.extend({ doc_type: z.enum(DOCUMENT_TYPES) });
 
-export const uploadsSchema = z.object({
-  photo: uploadedFileSchema.nullable().refine((v) => v !== null, "Upload a recent profile photograph"),
-  action_photo: uploadedFileSchema.nullable().optional(),
-  documents: z.array(documentSchema).max(5, "Upload at most 5 documents").default([]),
-});
-
-export const consentSchema = z.object({
-  declaration_accurate: z.literal(true, { error: "Confirm that your information is accurate" }),
-  consent_rules: z.literal(true, { error: "Agree to the tournament rules" }),
-  consent_data: z.literal(true, { error: "Allow KPL to process your registration data" }),
-});
-
+/** The public registration form: exactly the details the league needs. */
 export const registrationSchema = z.object({
   submission_token: z.uuid(),
-  personal: personalSchema,
-  cricket: cricketSchema,
-  uploads: uploadsSchema,
-  consent: consentSchema,
+  full_name: nameField,
+  flat_number: flatField,
+  jersey_name: jerseyNameField,
+  tshirt_size: tshirtSizeField,
+  photo: uploadedFileSchema.nullable().refine((v) => v !== null, "Upload a recent photo of yourself"),
+  payment_utr: utrField,
+  payment_proof: uploadedFileSchema.nullable().optional(),
+  consent: z.literal(true, { error: "Tick this box to continue" }),
 });
 export type RegistrationInput = z.input<typeof registrationSchema>;
 
+const MB = 1024 * 1024;
 export const UPLOAD_RULES = {
-  photo: { bucket: "player-photos", maxBytes: 5 * 1024 * 1024, mimes: ["image/jpeg", "image/png", "image/webp"] },
-  action_photo: { bucket: "player-photos", maxBytes: 5 * 1024 * 1024, mimes: ["image/jpeg", "image/png", "image/webp"] },
-  document: {
-    bucket: "player-documents",
-    maxBytes: 10 * 1024 * 1024,
-    mimes: ["application/pdf", "image/jpeg", "image/png", "image/webp"],
-  },
+  photo: { bucket: "player-photos", maxBytes: 10 * MB, mimes: ["image/jpeg", "image/png", "image/webp"] },
+  payment_proof: { bucket: "player-documents", maxBytes: 10 * MB, mimes: ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+  document: { bucket: "player-documents", maxBytes: 10 * MB, mimes: ["application/pdf", "image/jpeg", "image/png", "image/webp"] },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_RULES;
 
@@ -114,15 +88,35 @@ export const statusLookupSchema = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{2,10}-\d{3,6}$/, "Enter your Registration ID, for example KPL27-0001"),
-  mobile: mobileField,
-  date_of_birth: dobField,
+  flat_number: flatField,
 });
 
 // ---------------------------------------------------------------------------
 // Admin forms
 // ---------------------------------------------------------------------------
-export const adminPlayerSchema = personalSchema.merge(cricketSchema).extend({
+const optionalEnum = <T extends readonly [string, ...string[]]>(values: T) =>
+  z.preprocess((v) => (v === "" || v == null ? null : v), z.enum(values).nullable());
+
+/** Players added or edited by an administrator. Name and flat are required; the rest is optional. */
+export const adminPlayerSchema = z.object({
+  full_name: nameField,
+  flat_number: flatField,
+  jersey_name: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), jerseyNameField.nullable()),
+  tshirt_size: optionalEnum(TSHIRT_SIZES),
+  playing_role: optionalEnum(PLAYING_ROLES),
+  payment_status: z.enum(PAYMENT_STATUSES).default("offline"),
+  payment_utr: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), utrField.nullable()),
   status: z.enum(REGISTRATION_STATUSES).default("approved"),
+});
+
+export const siteRegistrationSchema = z.object({
+  registration_fee: z.coerce.number({ error: "Enter the fee" }).int("Use a whole rupee amount").min(1, "The fee must be at least ₹1").max(100000),
+  upi_id: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : v),
+    z.string().regex(/^[A-Za-z0-9._-]{2,200}@[A-Za-z][A-Za-z0-9.-]{1,63}$/, "Enter a UPI ID like kplcommittee@okaxis").or(z.literal("")),
+  ),
+  upi_payee_name: optionalText(60),
+  max_teams: z.coerce.number().int().min(2, "At least 2 teams").max(20),
 });
 
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #F59E0B");

@@ -11,7 +11,9 @@ export const runId = () => Date.now().toString(36) + Math.random().toString(36).
 /** Letters only: player names must not contain digits. */
 export const runTag = () =>
   Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
-export const mobile = () => "9" + String(Date.now()).slice(-6) + String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+/** A 12-digit UPI reference that is unique to this run. */
+export const utr = () => String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+export const flat = () => `T-${Math.floor(Math.random() * 90000) + 10000}`;
 
 // A 1x1 PNG and a minimal PDF: real file signatures, as the server sniffs them.
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -52,3 +54,27 @@ export async function nextToast(page: Page) {
   });
 }
 export const markToastsRead = (page: Page) => page.evaluate(() => document.querySelectorAll<HTMLElement>("[data-sonner-toast]").forEach((e) => (e.dataset.read = "1")));
+
+/** The upload controls are buttons that open the system file chooser. */
+export async function choose(page: Page, button: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click(button)]);
+  await chooser.setFiles(file);
+}
+
+/** Register a player through the public form and return their Registration ID. */
+export async function registerPlayer(page: Page, p: { name: string; flat: string; utr: string; size?: string }) {
+  await page.goto("/register");
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await page.fill("#reg-full_name", p.name);
+  await page.fill("#reg-flat_number", p.flat);
+  await page.fill("#reg-jersey_name", p.name.split(" ")[0]);
+  await page.locator(`label:has(input[name="tshirt_size"][value="${p.size ?? "L"}"])`).click();
+  await choose(page, "#reg-photo", { name: "photo.png", mimeType: "image/png", buffer: PNG });
+  await page.getByText("Replace photo").waitFor();
+  await page.fill("#reg-payment_utr", p.utr);
+  await page.check("#reg-consent");
+  await page.getByRole("button", { name: /Submit registration/ }).click();
+  await page.getByText("Registration received").waitFor({ timeout: 30_000 });
+  return (await page.locator("p.text-metal").first().textContent())!.trim();
+}

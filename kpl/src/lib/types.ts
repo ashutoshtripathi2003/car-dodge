@@ -1,6 +1,6 @@
 import type {
   AdminRole, AnnouncementCategory, AuctionStatus, BattingStyle, BowlingStyle, DocumentType, FixtureStatus, Gender,
-  LotStatus, PlayingRole, RegistrationStatus, ResultType, SkillLevel, SponsorTier,
+  LotStatus, PaymentStatus, PlayingRole, RegistrationStatus, ResultType, SkillLevel, SponsorTier, TshirtSize,
 } from "./labels";
 
 export type Permission =
@@ -41,6 +41,10 @@ export interface SiteSettings {
   require_gender: boolean;
   require_address: boolean;
   require_id_document: boolean;
+  registration_fee: number;
+  upi_id: string | null;
+  upi_payee_name: string | null;
+  max_teams: number;
   auction_date: string | null;
   auction_venue: string | null;
   publish_auction_results: boolean;
@@ -71,16 +75,26 @@ export interface Player {
   id: string;
   registration_id: string;
   full_name: string;
-  date_of_birth: string;
+  flat_number: string | null;
+  jersey_name: string | null;
+  tshirt_size: TshirtSize | null;
+  payment_status: PaymentStatus;
+  payment_utr: string | null;
+  payment_amount: number | null;
+  payment_proof_path: string | null;
+  payment_note: string | null;
+  payment_verified_at: string | null;
+  // Optional details from the earlier, longer form or added by an administrator.
+  date_of_birth: string | null;
   gender: Gender | null;
-  mobile: string;
+  mobile: string | null;
   whatsapp: string | null;
   email: string | null;
-  city: string;
+  city: string | null;
   address: string | null;
-  playing_role: PlayingRole;
-  batting_style: BattingStyle;
-  bowling_style: BowlingStyle;
+  playing_role: PlayingRole | null;
+  batting_style: BattingStyle | null;
+  bowling_style: BowlingStyle | null;
   experience_years: number | null;
   experience_summary: string | null;
   previous_tournaments: string | null;

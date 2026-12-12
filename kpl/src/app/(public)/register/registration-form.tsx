@@ -2,28 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, CheckCircle2, Download, FileText, ImageUp, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, Download, FileText, ImageUp, Loader2, Smartphone, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Checkbox, Field, Input } from "@/components/ui/field";
 import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { downloadAcknowledgement } from "@/lib/ack-pdf";
-import { formatDob, ageFromDob } from "@/lib/format";
-import {
-  BATTING_STYLES, BOWLING_STYLES, DOCUMENT_TYPES, GENDERS, PLAYING_ROLES, SKILL_LEVELS, label, type DocumentType,
-} from "@/lib/labels";
-import { consentSchema, cricketSchema, personalSchema, UPLOAD_RULES, type UploadKind } from "@/lib/validation";
+import { TSHIRT_SIZES } from "@/lib/labels";
+import { registrationSchema, UPLOAD_RULES } from "@/lib/validation";
 import { requestUploadUrl, submitRegistration } from "./actions";
 
-export interface RegistrationRules {
+export interface RegistrationSetup {
   tournament: string;
-  minAge: number | null;
-  maxAge: number | null;
-  requireGender: boolean;
-  requireAddress: boolean;
-  requireIdDocument: boolean;
+  prefix: string;
+  fee: number;
+  upiId: string;
+  payeeName: string;
 }
 
 interface Uploaded {
@@ -33,62 +28,43 @@ interface Uploaded {
   size_bytes: number;
   preview?: string;
 }
-interface Doc extends Uploaded {
-  doc_type: DocumentType;
-}
 type Errors = Record<string, string | undefined>;
 
-const STEPS = ["Personal details", "Cricket profile", "Photos and documents", "Review and submit"] as const;
-const DRAFT_KEY = "kpl-registration-draft";
+const DRAFT_KEY = "kpl-registration-draft-v2";
+const emptyDetails = { full_name: "", flat_number: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
+type Details = typeof emptyDetails;
 
-const emptyPersonal = { full_name: "", date_of_birth: "", gender: "", mobile: "", whatsapp: "", email: "", city: "", address: "" };
-const emptyCricket = {
-  playing_role: "", batting_style: "", bowling_style: "", experience_years: "", experience_summary: "",
-  previous_tournaments: "", achievements: "", preferred_position: "", skill_level: "",
-};
-
-function flatErrors(issues: { path: PropertyKey[]; message: string }[]): Errors {
-  const out: Errors = {};
-  for (const i of issues) {
-    const k = String(i.path[0] ?? "_form");
-    out[k] ??= i.message;
-  }
-  return out;
+/** A UPI payment link every UPI app understands. The note helps the committee match payments. */
+export function upiLink(s: RegistrationSetup, d: Pick<Details, "full_name" | "flat_number">) {
+  const note = `${s.prefix} ${d.flat_number} ${d.full_name.split(" ")[0] ?? ""}`.replace(/[^A-Za-z0-9 -]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const q = new URLSearchParams({ pa: s.upiId, pn: s.payeeName, am: s.fee.toFixed(2), cu: "INR", tn: note || "KPL registration" });
+  return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
 }
 
-export function RegistrationForm({ rules }: { rules: RegistrationRules }) {
-  const reduce = useReducedMotion();
-  const [step, setStep] = useState(0);
+export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
   const [token, setToken] = useState("");
-  const [personal, setPersonal] = useState(emptyPersonal);
-  const [cricket, setCricket] = useState(emptyCricket);
+  const [d, setD] = useState<Details>(emptyDetails);
   const [photo, setPhoto] = useState<Uploaded | null>(null);
-  const [actionPhoto, setActionPhoto] = useState<Uploaded | null>(null);
-  const [docs, setDocs] = useState<Doc[]>([]);
-  const [consent, setConsent] = useState({ declaration_accurate: false, consent_rules: false, consent_data: false });
+  const [proof, setProof] = useState<Uploaded | null>(null);
+  const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<{ registration_id: string; submitted_at: string } | null>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const loaded = useRef(false);
 
-  // Restore an unfinished draft from this browser tab only (sessionStorage is
-  // cleared when the tab closes, which matters on shared devices).
+  // Keep an unfinished form in this tab only (sessionStorage is cleared when the
+  // tab closes, which matters on shared phones). Players often leave the page
+  // to pay in their UPI app and come back.
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from sessionStorage, which the server cannot read */
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        setToken(typeof d.token === "string" && d.token.length === 36 ? d.token : crypto.randomUUID());
-        setPersonal({ ...emptyPersonal, ...d.personal });
-        setCricket({ ...emptyCricket, ...d.cricket });
-        setPhoto(d.photo ?? null);
-        setActionPhoto(d.actionPhoto ?? null);
-        setDocs(d.docs ?? []);
-        setStep(Math.min(d.step ?? 0, 3));
-      } else {
-        setToken(crypto.randomUUID());
+      const draft = raw ? JSON.parse(raw) : null;
+      setToken(typeof draft?.token === "string" && draft.token.length === 36 ? draft.token : crypto.randomUUID());
+      if (draft) {
+        setD({ ...emptyDetails, ...draft.details });
+        setPhoto(draft.photo ?? null);
+        setProof(draft.proof ?? null);
       }
     } catch {
       setToken(crypto.randomUUID());
@@ -100,92 +76,51 @@ export function RegistrationForm({ rules }: { rules: RegistrationRules }) {
   useEffect(() => {
     if (!loaded.current || !token || done) return;
     const strip = (u: Uploaded | null) => (u ? { ...u, preview: undefined } : null);
-    sessionStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({ token, personal, cricket, photo: strip(photo), actionPhoto: strip(actionPhoto), docs, step }),
-    );
-  }, [token, personal, cricket, photo, actionPhoto, docs, step, done]);
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ token, details: d, photo: strip(photo), proof: strip(proof) }));
+  }, [token, d, photo, proof, done]);
 
-  const go = (n: number) => {
-    setStep(n);
-    setErrors({});
-    requestAnimationFrame(() => {
-      headingRef.current?.focus();
-      headingRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-    });
-  };
+  const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement>) => setD((s) => ({ ...s, [k]: e.target.value }));
+  const aria = (k: string) => ({ id: `reg-${k}`, "aria-invalid": Boolean(errors[k]) || undefined, "aria-describedby": errors[k] ? `reg-${k}-error` : undefined });
+  const strip = (u: Uploaded) => ({ path: u.path, file_name: u.file_name, mime_type: u.mime_type, size_bytes: u.size_bytes });
 
-  function computeErrors(n: number): Errors {
-    let errs: Errors = {};
-    if (n === 0) {
-      const r = personalSchema.safeParse(personal);
-      if (!r.success) errs = flatErrors(r.error.issues);
-      if (rules.requireGender && !personal.gender) errs.gender ??= "Choose your gender";
-      if (rules.requireAddress && !personal.address.trim()) errs.address ??= "Enter your address";
-      if (!errs.date_of_birth && personal.date_of_birth) {
-        const age = ageFromDob(personal.date_of_birth) ?? 0;
-        if ((rules.minAge !== null && age < rules.minAge) || (rules.maxAge !== null && age > rules.maxAge)) {
-          errs.date_of_birth = ageRuleText(rules) ?? "Your age is outside the eligibility range";
-        }
-      }
-    }
-    if (n === 1) {
-      const r = cricketSchema.safeParse(cricket);
-      if (!r.success) errs = flatErrors(r.error.issues);
-    }
-    if (n === 2) {
-      if (!photo) errs.photo = "Upload a recent profile photograph";
-      if (rules.requireIdDocument && !docs.some((d) => d.doc_type === "identity")) errs.documents = "Upload an identity document";
-    }
-    if (n === 3) {
-      const r = consentSchema.safeParse(consent);
-      if (!r.success) errs = flatErrors(r.error.issues);
-    }
-    return errs;
-  }
+  const payload = () => ({
+    submission_token: token,
+    ...d,
+    photo: photo ? strip(photo) : null,
+    payment_proof: proof ? strip(proof) : null,
+    consent,
+  });
 
-  function validate(n: number): boolean {
-    const errs = computeErrors(n);
+  function showErrors(errs: Errors) {
     setErrors(errs);
-    const first = Object.keys(errs)[0];
-    if (first) {
-      requestAnimationFrame(() => document.getElementById(`reg-${first}`)?.focus());
-      return false;
-    }
-    return true;
+    const order = ["full_name", "flat_number", "jersey_name", "tshirt_size", "photo", "payment_utr", "payment_proof", "consent"];
+    const first = order.find((k) => errs[k]);
+    if (first) requestAnimationFrame(() => {
+      const el = document.getElementById(`reg-${first}`);
+      el?.scrollIntoView({ block: "center" });
+      el?.focus();
+    });
   }
 
-  async function submit() {
-    for (const n of [0, 1, 2, 3]) {
-      if (Object.keys(computeErrors(n)).length) {
-        if (n !== step) go(n);
-        requestAnimationFrame(() => validate(n));
-        return;
-      }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const check = registrationSchema.safeParse(payload());
+    if (!check.success) {
+      const errs: Errors = {};
+      for (const i of check.error.issues) errs[String(i.path[0])] ??= i.message;
+      showErrors(errs);
+      return;
     }
+    setErrors({});
     setSubmitting(true);
-    const strip = ({ preview: _p, ...u }: Uploaded) => u;
-    const res = await submitRegistration({
-      submission_token: token,
-      personal,
-      cricket,
-      uploads: {
-        photo: photo ? strip(photo) : null,
-        action_photo: actionPhoto ? strip(actionPhoto) : null,
-        documents: docs.map(({ preview: _p, ...d }) => d),
-      },
-      consent,
-    });
+    const res = await submitRegistration(payload());
     setSubmitting(false);
     if (!res.ok) {
       toast.error(res.error);
       if (res.fieldErrors) {
-        const keys = Object.keys(res.fieldErrors);
-        const target = keys.find((k) => k.startsWith("personal")) ? 0 : keys.find((k) => k.startsWith("cricket")) ? 1 : keys.find((k) => k.startsWith("uploads")) ? 2 : 3;
-        go(target);
         const errs: Errors = {};
-        for (const [k, v] of Object.entries(res.fieldErrors)) errs[k.split(".").slice(1).join(".") || k] = v?.[0];
-        setErrors(errs);
+        for (const [k, v] of Object.entries(res.fieldErrors)) errs[k] = v?.[0];
+        showErrors(errs);
       }
       return;
     }
@@ -193,264 +128,204 @@ export function RegistrationForm({ rules }: { rules: RegistrationRules }) {
     setDone(res.data!);
   }
 
-  if (done) {
-    return <Confirmation done={done} personal={personal} cricket={cricket} tournament={rules.tournament} />;
-  }
-
-  const setP = (k: keyof typeof emptyPersonal) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setPersonal((s) => ({ ...s, [k]: e.target.value }));
-  const setC = (k: keyof typeof emptyCricket) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setCricket((s) => ({ ...s, [k]: e.target.value }));
-  const err = (k: string) => errors[k];
-  const aria = (k: string) => ({ id: `reg-${k}`, "aria-invalid": Boolean(errors[k]) || undefined, "aria-describedby": errors[k] ? `reg-${k}-error` : undefined });
+  if (done) return <Confirmation done={done} details={d} setup={setup} />;
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[260px_1fr]">
-      <ol className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-0" aria-label="Registration steps">
-        {STEPS.map((s, i) => {
-          const state = i < step ? "done" : i === step ? "current" : "todo";
-          return (
-            <li key={s} className="relative flex shrink-0 items-center gap-3 lg:pb-8 lg:last:pb-0">
-              {i < STEPS.length - 1 && <span className="absolute left-[17px] top-10 hidden h-[calc(100%-2.75rem)] w-px bg-line lg:block" aria-hidden />}
-              <button
-                type="button"
-                onClick={() => i < step && go(i)}
-                disabled={i >= step}
-                aria-current={state === "current" ? "step" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-full py-1 pr-3 text-left text-sm transition disabled:cursor-default",
-                  state === "current" ? "text-paper" : state === "done" ? "text-mist hover:text-gold-light" : "text-steel",
-                )}
-              >
-                <span
+    <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-12">
+      <section aria-labelledby="reg-details-title">
+        <SectionTitle id="reg-details-title" step={1} title="Your details" />
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          <Field label="Full name" htmlFor="reg-full_name" required error={errors.full_name} className="sm:col-span-2">
+            <Input {...aria("full_name")} autoComplete="name" value={d.full_name} onChange={set("full_name")} />
+          </Field>
+          <Field label="Flat number" htmlFor="reg-flat_number" required error={errors.flat_number} hint="Wing and flat, for example B-1203">
+            <Input {...aria("flat_number")} autoComplete="off" autoCapitalize="characters" value={d.flat_number} onChange={set("flat_number")} />
+          </Field>
+          <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters, printed in capitals">
+            <Input
+              {...aria("jersey_name")}
+              autoComplete="off"
+              autoCapitalize="characters"
+              maxLength={15}
+              value={d.jersey_name}
+              onChange={(e) => setD((s) => ({ ...s, jersey_name: e.target.value.toUpperCase() }))}
+            />
+          </Field>
+          <fieldset className="sm:col-span-2" aria-describedby={errors.tshirt_size ? "reg-tshirt_size-error" : undefined}>
+            <legend className="mb-1.5 text-sm font-medium text-mist">
+              T-shirt size<span className="ml-0.5 text-gold" aria-hidden>*</span>
+            </legend>
+            <div id="reg-tshirt_size" tabIndex={-1} className="flex flex-wrap gap-2 outline-none">
+              {TSHIRT_SIZES.map((size) => (
+                <label
+                  key={size}
                   className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-full border font-display text-lg font-bold",
-                    state === "current" && "border-gold bg-gold text-ink",
-                    state === "done" && "border-gold/60 text-gold",
-                    state === "todo" && "border-line text-steel",
+                    "grid h-11 min-w-14 cursor-pointer place-items-center rounded-lg border px-3 font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40",
+                    d.tshirt_size === size ? "border-gold bg-gold text-ink" : errors.tshirt_size ? "border-danger text-mist" : "border-line text-mist hover:border-gold/60",
                   )}
                 >
-                  {state === "done" ? <Check className="size-4" aria-hidden /> : i + 1}
-                </span>
-                <span className={cn("font-medium", state !== "current" && "max-lg:sr-only")}>{s}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+                  <input type="radio" name="tshirt_size" value={size} checked={d.tshirt_size === size} onChange={set("tshirt_size")} className="sr-only" />
+                  {size}
+                </label>
+              ))}
+            </div>
+            {errors.tshirt_size && <p id="reg-tshirt_size-error" role="alert" className="mt-1.5 text-sm text-danger">{errors.tshirt_size}</p>}
+          </fieldset>
+          <div className="sm:col-span-2">
+            <UploadBox
+              id="reg-photo"
+              title="Your photo"
+              required
+              hint="A clear, recent photo of your face. JPG, PNG or WebP up to 10 MB. It is shown on the big screen at the auction."
+              kind="photo"
+              token={token}
+              value={photo}
+              onChange={setPhoto}
+              error={errors.photo}
+            />
+          </div>
+        </div>
+      </section>
 
-      <div className="min-w-0">
-        <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-28 font-display text-4xl font-extrabold outline-none sm:text-5xl">
-          {STEPS[step]}
-        </h2>
-        <p className="mt-2 text-sm text-steel">
-          Step {step + 1} of {STEPS.length}. Fields marked <span className="text-gold">*</span> are required.
-        </p>
-
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={step}
-            initial={reduce ? false : { opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={reduce ? undefined : { opacity: 0, x: -16 }}
-            transition={{ duration: 0.18 }}
-            className="mt-8"
+      <section aria-labelledby="reg-pay-title">
+        <SectionTitle id="reg-pay-title" step={2} title={`Pay ₹${setup.fee.toLocaleString("en-IN")}`} />
+        <PaymentPanel setup={setup} details={d} />
+        <div className="mt-6 grid gap-5">
+          <Field
+            label="UPI reference number (UTR)"
+            htmlFor="reg-payment_utr"
+            required
+            error={errors.payment_utr}
+            hint="The 12-digit number in your UPI app's payment details, called UPI Ref No., UTR or UPI transaction ID"
           >
-            {step === 0 && (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Full name" htmlFor="reg-full_name" required error={err("full_name")} className="sm:col-span-2" hint="As it appears on your identity document">
-                  <Input {...aria("full_name")} autoComplete="name" value={personal.full_name} onChange={setP("full_name")} />
-                </Field>
-                <Field label="Date of birth" htmlFor="reg-date_of_birth" required error={err("date_of_birth")} hint={ageRuleText(rules) ?? undefined}>
-                  <Input {...aria("date_of_birth")} type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={personal.date_of_birth} onChange={setP("date_of_birth")} />
-                </Field>
-                <Field label="Gender" htmlFor="reg-gender" required={rules.requireGender} error={err("gender")}>
-                  <Select {...aria("gender")} value={personal.gender} onChange={setP("gender")}>
-                    <option value="">{rules.requireGender ? "Choose" : "Prefer not to say"}</option>
-                    {GENDERS.map((g) => <option key={g} value={g}>{label(g)}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Mobile number" htmlFor="reg-mobile" required error={err("mobile")} hint="10-digit Indian mobile number. Each number can register once.">
-                  <Input {...aria("mobile")} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={personal.mobile} onChange={setP("mobile")} />
-                </Field>
-                <Field label="WhatsApp number" htmlFor="reg-whatsapp" error={err("whatsapp")} hint="Leave blank if it is the same as your mobile">
-                  <Input {...aria("whatsapp")} type="tel" inputMode="numeric" value={personal.whatsapp} onChange={setP("whatsapp")} />
-                </Field>
-                <Field label="Email" htmlFor="reg-email" error={err("email")}>
-                  <Input {...aria("email")} type="email" autoComplete="email" value={personal.email} onChange={setP("email")} />
-                </Field>
-                <Field label="City or village" htmlFor="reg-city" required error={err("city")}>
-                  <Input {...aria("city")} autoComplete="address-level2" value={personal.city} onChange={setP("city")} />
-                </Field>
-                <Field label="Address" htmlFor="reg-address" required={rules.requireAddress} error={err("address")} className="sm:col-span-2">
-                  <Textarea {...aria("address")} autoComplete="street-address" rows={3} className="min-h-20" value={personal.address} onChange={setP("address")} />
-                </Field>
-              </div>
-            )}
+            <Input
+              {...aria("payment_utr")}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={16}
+              placeholder="12 digits"
+              className="max-w-xs font-display text-xl tracking-[0.12em] tabular"
+              value={d.payment_utr}
+              onChange={(e) => setD((s) => ({ ...s, payment_utr: e.target.value.replace(/[^\d ]/g, "") }))}
+            />
+          </Field>
+          <UploadBox
+            id="reg-payment_proof"
+            title="Payment screenshot"
+            hint="Optional. The committee verifies every payment with the bank using the reference number above."
+            kind="payment_proof"
+            token={token}
+            value={proof}
+            onChange={setProof}
+            error={errors.payment_proof}
+            compact
+          />
+        </div>
+      </section>
 
-            {step === 1 && (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Playing role" htmlFor="reg-playing_role" required error={err("playing_role")}>
-                  <Select {...aria("playing_role")} value={cricket.playing_role} onChange={setC("playing_role")}>
-                    <option value="">Choose</option>
-                    {PLAYING_ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Skill level" htmlFor="reg-skill_level" required error={err("skill_level")}>
-                  <Select {...aria("skill_level")} value={cricket.skill_level} onChange={setC("skill_level")}>
-                    <option value="">Choose</option>
-                    {SKILL_LEVELS.map((r) => <option key={r} value={r}>{label(r)}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Batting style" htmlFor="reg-batting_style" required error={err("batting_style")}>
-                  <Select {...aria("batting_style")} value={cricket.batting_style} onChange={setC("batting_style")}>
-                    <option value="">Choose</option>
-                    {BATTING_STYLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Bowling style" htmlFor="reg-bowling_style" required error={err("bowling_style")}>
-                  <Select {...aria("bowling_style")} value={cricket.bowling_style} onChange={setC("bowling_style")}>
-                    <option value="">Choose</option>
-                    {BOWLING_STYLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Years of playing experience" htmlFor="reg-experience_years" error={err("experience_years")}>
-                  <Input {...aria("experience_years")} type="number" min={0} max={60} inputMode="numeric" value={cricket.experience_years} onChange={setC("experience_years")} />
-                </Field>
-                <Field label="Preferred batting position or field" htmlFor="reg-preferred_position" error={err("preferred_position")} hint="For example: opener, middle order, slips">
-                  <Input {...aria("preferred_position")} value={cricket.preferred_position} onChange={setC("preferred_position")} />
-                </Field>
-                <Field label="About your game" htmlFor="reg-experience_summary" error={err("experience_summary")} className="sm:col-span-2">
-                  <Textarea {...aria("experience_summary")} value={cricket.experience_summary} onChange={setC("experience_summary")} />
-                </Field>
-                <Field label="Previous tournaments" htmlFor="reg-previous_tournaments" error={err("previous_tournaments")} className="sm:col-span-2">
-                  <Textarea {...aria("previous_tournaments")} value={cricket.previous_tournaments} onChange={setC("previous_tournaments")} />
-                </Field>
-                <Field label="Achievements" htmlFor="reg-achievements" error={err("achievements")} className="sm:col-span-2" hint="Awards, best scores or figures, representative honours">
-                  <Textarea {...aria("achievements")} value={cricket.achievements} onChange={setC("achievements")} />
-                </Field>
-              </div>
-            )}
+      <section className="space-y-6 border-t border-line pt-8">
+        <div>
+          <Checkbox
+            id="reg-consent"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+            aria-invalid={Boolean(errors.consent) || undefined}
+            label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
+            description={
+              <>
+                Read the <Link className="text-gold-light underline underline-offset-2" href="/about/rules" target="_blank">tournament rules</Link>.
+                Your flat number, payment details and photo are kept private.
+              </>
+            }
+          />
+          {errors.consent && <p role="alert" className="ml-7.5 mt-1 text-sm text-danger">{errors.consent}</p>}
+        </div>
+        <Button type="submit" size="lg" variant="ember" loading={submitting} className="w-full sm:w-auto">
+          Submit registration
+        </Button>
+      </section>
+    </form>
+  );
+}
 
-            {step === 2 && (
-              <div className="space-y-8">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <PhotoUpload
-                    id="reg-photo"
-                    title="Profile photograph"
-                    required
-                    hint="A clear, front-facing photo. JPG, PNG or WebP up to 5 MB."
-                    kind="photo"
-                    token={token}
-                    value={photo}
-                    onChange={setPhoto}
-                    error={err("photo")}
-                  />
-                  <PhotoUpload
-                    id="reg-action_photo"
-                    title="Action photo"
-                    hint="Optional. You batting, bowling or keeping."
-                    kind="action_photo"
-                    token={token}
-                    value={actionPhoto}
-                    onChange={setActionPhoto}
-                  />
-                </div>
-                <DocumentUploads token={token} docs={docs} setDocs={setDocs} error={err("documents")} requireId={rules.requireIdDocument} />
-                <p className="text-sm text-steel">
-                  Your photos and documents are stored privately. Only the organising committee can open them, and they are never shown on the public website without your squad selection.
-                </p>
-              </div>
-            )}
+function SectionTitle({ id, step, title }: { id: string; step: number; title: string }) {
+  return (
+    <h2 id={id} className="flex items-center gap-3 font-display text-4xl font-extrabold sm:text-5xl">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/60 text-xl text-gold" aria-hidden>
+        {step}
+      </span>
+      {title}
+    </h2>
+  );
+}
 
-            {step === 3 && (
-              <div className="space-y-8">
-                <Review title="Personal details" onEdit={() => go(0)} rows={[
-                  ["Full name", personal.full_name],
-                  ["Date of birth", personal.date_of_birth && `${formatDob(personal.date_of_birth)} (age ${ageFromDob(personal.date_of_birth)})`],
-                  ["Gender", personal.gender && label(personal.gender)],
-                  ["Mobile", personal.mobile],
-                  ["WhatsApp", personal.whatsapp],
-                  ["Email", personal.email],
-                  ["City", personal.city],
-                  ["Address", personal.address],
-                ]} />
-                <Review title="Cricket profile" onEdit={() => go(1)} rows={[
-                  ["Playing role", label(cricket.playing_role)],
-                  ["Batting", label(cricket.batting_style)],
-                  ["Bowling", label(cricket.bowling_style)],
-                  ["Skill level", label(cricket.skill_level)],
-                  ["Experience", cricket.experience_years && `${cricket.experience_years} years`],
-                  ["Preferred position", cricket.preferred_position],
-                  ["About your game", cricket.experience_summary],
-                  ["Previous tournaments", cricket.previous_tournaments],
-                  ["Achievements", cricket.achievements],
-                ]} />
-                <Review title="Photos and documents" onEdit={() => go(2)} rows={[
-                  ["Profile photo", photo?.file_name],
-                  ["Action photo", actionPhoto?.file_name],
-                  ["Documents", docs.map((d) => `${d.file_name} (${label(d.doc_type)})`).join(", ")],
-                ]} />
+function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: Details }) {
+  const link = upiLink(setup, details);
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    import("qrcode").then((QR) =>
+      QR.toDataURL(link, { margin: 1, width: 360, errorCorrectionLevel: "M", color: { dark: "#05070d", light: "#ffffff" } }).then((url) => {
+        if (live) setQr(url);
+      }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [link]);
 
-                <fieldset className="space-y-4 rounded-2xl border border-line bg-night/50 p-5">
-                  <legend className="px-1 text-sm font-semibold text-paper">Declaration</legend>
-                  {([
-                    ["declaration_accurate", "The information I have provided is true and complete.", "False information can lead to disqualification at any stage of the tournament."],
-                    ["consent_rules", "I agree to follow the KPL 2027 rules and the decisions of the organising committee.", <span key="r">Read the <Link className="text-gold-light underline underline-offset-2" href="/about/rules" target="_blank">tournament rules</Link> and <Link className="text-gold-light underline underline-offset-2" href="/about/eligibility" target="_blank">eligibility criteria</Link>.</span>],
-                    ["consent_data", "I allow KPL to store and process my details for registration, the player auction and tournament operations.", "Your contact details and documents are never published. Your name, photo and playing role may appear on team pages if you are selected."],
-                  ] as const).map(([k, l, d]) => (
-                    <div key={k}>
-                      <Checkbox
-                        id={`reg-${k}`}
-                        checked={consent[k]}
-                        onChange={(e) => setConsent((s) => ({ ...s, [k]: e.target.checked }))}
-                        label={l}
-                        description={d}
-                        aria-invalid={Boolean(errors[k]) || undefined}
-                      />
-                      {errors[k] && <p role="alert" className="ml-7.5 mt-1 text-sm text-danger">{errors[k]}</p>}
-                    </div>
-                  ))}
-                </fieldset>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(setup.upiId);
+      toast.success("UPI ID copied");
+    } catch {
+      toast.error("Copy failed. Select the UPI ID and copy it yourself.");
+    }
+  }
 
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
-          {step > 0 ? (
-            <Button variant="ghost" size="lg" onClick={() => go(step - 1)} disabled={submitting}>
-              Back
+  return (
+    <div className="mt-6 grid gap-6 rounded-2xl border border-line bg-night/60 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
+      <div className="space-y-4">
+        <p className="text-mist">
+          Pay exactly <span className="font-semibold text-paper">₹{setup.fee.toLocaleString("en-IN")}</span> to the KPL committee with any UPI app: Google Pay, PhonePe, Paytm or your bank&rsquo;s app.
+        </p>
+        <a href={link} className={buttonClass("gold", "lg", "w-full sm:hidden")}>
+          <Smartphone className="size-4" aria-hidden /> Pay ₹{setup.fee.toLocaleString("en-IN")} with a UPI app
+        </a>
+        <dl className="grid gap-1 text-sm">
+          <dt className="text-steel">UPI ID</dt>
+          <dd className="flex flex-wrap items-center gap-2">
+            <span className="select-all break-all font-semibold text-paper">{setup.upiId}</span>
+            <Button type="button" size="sm" variant="subtle" onClick={copy}>
+              <Copy className="size-3.5" aria-hidden /> Copy
             </Button>
+          </dd>
+          <dt className="mt-2 text-steel">Name shown in your app</dt>
+          <dd className="text-paper">{setup.payeeName}</dd>
+        </dl>
+        <p className="text-sm text-steel">
+          After paying, open the payment in your UPI app and copy the 12-digit reference number into the box below.
+        </p>
+      </div>
+      <figure className="mx-auto w-44 shrink-0 sm:w-48">
+        <div className="aspect-square overflow-hidden rounded-xl bg-white p-1.5">
+          {qr ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={qr} alt={`UPI QR code to pay ₹${setup.fee} to ${setup.upiId}`} className="size-full" />
           ) : (
-            <span />
-          )}
-          {step < 3 ? (
-            <Button size="lg" onClick={() => validate(step) && go(step + 1)}>
-              Continue to {STEPS[step + 1].toLowerCase()}
-            </Button>
-          ) : (
-            <Button size="lg" variant="ember" loading={submitting} onClick={submit}>
-              Submit registration
-            </Button>
+            <div className="grid size-full place-items-center"><Loader2 className="size-6 animate-spin text-night" aria-hidden /></div>
           )}
         </div>
-      </div>
+        <figcaption className="mt-2 text-center text-xs text-steel">Scan with any UPI app</figcaption>
+      </figure>
     </div>
   );
 }
 
-function ageRuleText(r: RegistrationRules) {
-  if (r.minAge !== null && r.maxAge !== null) return `Players must be aged ${r.minAge} to ${r.maxAge}`;
-  if (r.minAge !== null) return `Players must be at least ${r.minAge} years old`;
-  if (r.maxAge !== null) return `Players must be ${r.maxAge} or younger`;
-  return null;
-}
-
-async function uploadFile(token: string, kind: UploadKind, file: File): Promise<Uploaded> {
+async function uploadFile(token: string, kind: "photo" | "payment_proof", file: File): Promise<Uploaded> {
   const rule = UPLOAD_RULES[kind];
   if (!(rule.mimes as readonly string[]).includes(file.type)) {
-    throw new Error(kind === "document" ? "Choose a PDF, JPG, PNG or WebP file." : "Choose a JPG, PNG or WebP image.");
+    throw new Error(kind === "payment_proof" ? "Choose a JPG, PNG, WebP or PDF file." : "Choose a JPG, PNG or WebP photo.");
   }
   if (file.size > rule.maxBytes) throw new Error(`Choose a file smaller than ${rule.maxBytes / 1024 / 1024} MB.`);
   const signed = await requestUploadUrl({ submission_token: token, kind, mime_type: file.type, size_bytes: file.size });
@@ -461,18 +336,19 @@ async function uploadFile(token: string, kind: UploadKind, file: File): Promise<
   return { path, file_name: file.name.slice(0, 200), mime_type: file.type, size_bytes: file.size };
 }
 
-function PhotoUpload({
-  id, title, hint, required, kind, token, value, onChange, error,
+function UploadBox({
+  id, title, hint, required, kind, token, value, onChange, error, compact,
 }: {
   id: string;
   title: string;
   hint: string;
   required?: boolean;
-  kind: "photo" | "action_photo";
+  kind: "photo" | "payment_proof";
   token: string;
   value: Uploaded | null;
   onChange: (u: Uploaded | null) => void;
   error?: string;
+  compact?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -481,7 +357,7 @@ function PhotoUpload({
     setBusy(true);
     try {
       const u = await uploadFile(token, kind, file);
-      onChange({ ...u, preview: URL.createObjectURL(file) });
+      onChange({ ...u, preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -489,49 +365,70 @@ function PhotoUpload({
       if (input.current) input.current.value = "";
     }
   }
+  const accept = UPLOAD_RULES[kind].mimes.join(",");
+  const noun = kind === "photo" ? "photo" : "screenshot";
+
+  const buttons = (
+    <div className="relative flex gap-2">
+      <Button
+        id={id}
+        type="button"
+        size="sm"
+        variant={value ? "subtle" : "outline"}
+        loading={busy}
+        onClick={() => input.current?.click()}
+        aria-describedby={error ? `${id}-error` : `${id}-hint`}
+        className={value?.preview && !compact ? "bg-ink/80 backdrop-blur" : undefined}
+      >
+        {!busy && !value && <UploadCloud className="size-4" aria-hidden />}
+        {value ? `Replace ${noun}` : `Choose ${noun}`}
+      </Button>
+      {value && !required && (
+        <Button type="button" size="sm" variant="subtle" onClick={() => onChange(null)} aria-label={`Remove ${noun}`}>
+          <Trash2 className="size-4" aria-hidden />
+        </Button>
+      )}
+      <input ref={input} type="file" accept={accept} className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
+    </div>
+  );
+
   return (
     <div>
       <p className="mb-1.5 text-sm font-medium text-mist">
         {title}
         {required && <span className="ml-0.5 text-gold" aria-hidden>*</span>}
       </p>
-      <div
-        className={cn(
-          "relative flex aspect-[4/3] flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-dashed bg-night/50 p-4 text-center",
-          error ? "border-danger" : "border-line",
-        )}
-      >
-        {value?.preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value.preview} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : value ? (
-          <p className="flex items-center gap-2 text-sm text-mist"><CheckCircle2 className="size-4 text-success" aria-hidden /> {value.file_name}</p>
-        ) : busy ? (
-          <Loader2 className="size-7 animate-spin text-gold" aria-hidden />
-        ) : (
-          <ImageUp className="size-8 text-steel" aria-hidden />
-        )}
-        <div className={cn("relative flex gap-2", value?.preview && "mt-auto")}>
-          <Button
-            id={id}
-            type="button"
-            size="sm"
-            variant={value ? "subtle" : "outline"}
-            loading={busy}
-            onClick={() => input.current?.click()}
-            aria-describedby={error ? `${id}-error` : `${id}-hint`}
-            className={value?.preview ? "bg-ink/80 backdrop-blur" : undefined}
-          >
-            {value ? "Replace photo" : "Choose photo"}
-          </Button>
-          {value && !required && (
-            <Button type="button" size="sm" variant="subtle" className="bg-ink/80 backdrop-blur" onClick={() => onChange(null)}>
-              Remove
-            </Button>
+      {compact ? (
+        <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-3", error ? "border-danger" : "border-line")}>
+          {value ? (
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-mist">
+              <FileText className="size-4 shrink-0 text-gold" aria-hidden /> <span className="truncate">{value.file_name}</span>
+            </span>
+          ) : (
+            <span className="flex-1 text-sm text-steel">No file chosen</span>
           )}
+          {buttons}
         </div>
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
-      </div>
+      ) : (
+        <div
+          className={cn(
+            "relative flex aspect-[4/3] max-w-sm flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl border border-dashed bg-night/50 p-4 text-center",
+            error ? "border-danger" : "border-line",
+          )}
+        >
+          {value?.preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={value.preview} alt="" className="absolute inset-0 size-full object-cover" />
+          ) : value ? (
+            <p className="flex items-center gap-2 text-sm text-mist"><CheckCircle2 className="size-4 text-success" aria-hidden /> {value.file_name}</p>
+          ) : busy ? (
+            <Loader2 className="size-7 animate-spin text-gold" aria-hidden />
+          ) : (
+            <ImageUp className="size-8 text-steel" aria-hidden />
+          )}
+          <div className={cn(value?.preview && "mt-auto")}>{buttons}</div>
+        </div>
+      )}
       {error ? (
         <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-danger">{error}</p>
       ) : (
@@ -541,99 +438,12 @@ function PhotoUpload({
   );
 }
 
-function DocumentUploads({
-  token, docs, setDocs, error, requireId,
-}: {
-  token: string;
-  docs: Doc[];
-  setDocs: React.Dispatch<React.SetStateAction<Doc[]>>;
-  error?: string;
-  requireId: boolean;
-}) {
-  const [type, setType] = useState<DocumentType>("identity");
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const u = await uploadFile(token, "document", file);
-      setDocs((d) => [...d, { ...u, doc_type: type }]);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  }
-  return (
-    <div>
-      <p className="text-sm font-medium text-mist">
-        Documents{requireId && <span className="ml-0.5 text-gold" aria-hidden>*</span>}
-      </p>
-      <p className="mt-0.5 text-xs text-steel">
-        {requireId ? "An identity document (Aadhaar, school ID or similar) is required. " : "Optional. "}
-        Add certificates or proof of age if you have them. PDF, JPG, PNG or WebP up to 10 MB each, at most 5 files.
-      </p>
-      {docs.length > 0 && (
-        <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
-          {docs.map((d) => (
-            <li key={d.path} className="flex items-center gap-3 px-4 py-3 text-sm">
-              <FileText className="size-4 shrink-0 text-gold" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{d.file_name}</span>
-              <span className="text-steel">{label(d.doc_type)}</span>
-              <button type="button" className="rounded p-1 text-steel hover:text-danger" onClick={() => setDocs((x) => x.filter((y) => y.path !== d.path))} aria-label={`Remove ${d.file_name}`}>
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {docs.length < 5 && (
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <Field label="Document type" htmlFor="reg-doc-type" className="w-56">
-            <Select id="reg-doc-type" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
-              {DOCUMENT_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
-            </Select>
-          </Field>
-          <Button id="reg-documents" type="button" variant="outline" size="lg" loading={busy} onClick={() => input.current?.click()} aria-invalid={Boolean(error) || undefined}>
-            {!busy && <UploadCloud className="size-4" aria-hidden />} Upload document
-          </Button>
-          <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
-        </div>
-      )}
-      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
-    </div>
-  );
-}
-
-function Review({ title, rows, onEdit }: { title: string; rows: [string, string | undefined | null][]; onEdit: () => void }) {
-  const shown = rows.filter(([, v]) => v);
-  return (
-    <section className="rounded-2xl border border-line">
-      <div className="flex items-center justify-between border-b border-line px-5 py-3">
-        <h3 className="font-semibold">{title}</h3>
-        <Button variant="ghost" size="sm" onClick={onEdit}>Edit</Button>
-      </div>
-      <dl className="grid gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-[180px_1fr]">
-        {shown.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-steel">{k}</dt>
-            <dd className="whitespace-pre-line break-words text-paper">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
 function Confirmation({
-  done, personal, cricket, tournament,
+  done, details, setup,
 }: {
   done: { registration_id: string; submitted_at: string };
-  personal: typeof emptyPersonal;
-  cricket: typeof emptyCricket;
-  tournament: string;
+  details: Details;
+  setup: RegistrationSetup;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -644,24 +454,24 @@ function Confirmation({
     () => ({
       registration_id: done.registration_id,
       submitted_at: done.submitted_at,
-      full_name: personal.full_name,
-      playing_role: cricket.playing_role,
-      batting_style: cricket.batting_style,
-      bowling_style: cricket.bowling_style,
-      mobile: personal.mobile.replace(/\D/g, "").slice(-10),
-      city: personal.city,
-      tournament,
+      full_name: details.full_name.trim().replace(/\s+/g, " "),
+      flat_number: details.flat_number.trim().toUpperCase(),
+      jersey_name: details.jersey_name.trim().toUpperCase(),
+      tshirt_size: details.tshirt_size,
+      payment: `Rs ${setup.fee}, UPI reference ${details.payment_utr.replace(/\D/g, "")}`,
+      payment_status: "pending",
+      tournament: setup.tournament,
     }),
-    [done, personal, cricket, tournament],
+    [done, details, setup],
   );
   return (
     <div ref={ref} tabIndex={-1} className="mx-auto max-w-2xl scroll-mt-32 text-center outline-none" role="status">
       <CheckCircle2 className="mx-auto size-14 text-success" aria-hidden />
       <h2 className="mt-5 font-display text-5xl font-extrabold">Registration received</h2>
-      <p className="mt-3 text-mist">Thank you, {personal.full_name.split(" ")[0]}. Your Registration ID is</p>
+      <p className="mt-3 text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. Your Registration ID is</p>
       <p className="mt-4 font-display text-7xl font-black tracking-wide text-metal tabular sm:text-8xl">{done.registration_id}</p>
       <p className="mx-auto mt-6 max-w-lg text-sm text-steel">
-        Save this ID. You will need it with your mobile number and date of birth to check your status. The organising committee reviews every registration before the auction.
+        The committee will check your payment with the bank and then review your registration. Save this ID: with your flat number it lets you check your status at any time.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Button size="lg" onClick={() => downloadAcknowledgement(ack)}>

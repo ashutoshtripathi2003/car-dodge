@@ -26,7 +26,7 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
 
-**From the dashboard instead.** Open the SQL editor and run each file, oldest first, from `20261212000100_foundation.sql` to `20261212000800_auction_state_last_closed.sql`. Run each file once, and run it whole.
+**From the dashboard instead.** Open the SQL editor and run each file, oldest first, from `20261212000100_foundation.sql` to `20261212000900_upi_registration.sql`. Run each file once, and run it whole.
 
 Then check three things:
 
@@ -96,6 +96,17 @@ It prints a temporary password once. Sign in at `/admin/login` and the console a
    - **Content Admin**: edits the website.
 
    Each person gets a one-time temporary password to pass on in person.
+4. In **Settings → Registration and tournament rules**, enter the UPI ID players pay to, the name shown to payers, the fee and the number of teams. The registration form appears only once a UPI ID is saved.
+
+## Registration payments
+
+Players pay the fee by UPI (QR code, or the "Pay with a UPI app" button on phones) and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. Every registration waits as "Payment to check" until an administrator confirms the money arrived, and the database refuses to approve a player whose payment is not verified or recorded as paid offline. Each UPI reference can be used once.
+
+- **Use a business UPI ID** for the committee's bank account (a current account, or a merchant ID from your bank or a UPI business app). Some UPI apps limit or block payments to personal UPI IDs that are opened from a link or QR code, and the bank statement is cleaner.
+- **Checking payments.** Open **Players → Check payments**. Download the account statement from net banking as Excel or CSV and upload it under **Match a bank statement**. Every 12-digit reference in the file is matched with waiting registrations, and lines where ₹350 is not found are flagged and left unticked. Confirm to verify the ticked payments. The file is read in memory and not stored.
+- **One at a time.** Each waiting payment can also be verified, or marked "not found" with a message the player sees on their status page.
+- **Cash or bank transfer.** On the player's page, choose **Mark paid offline**. Players imported from a spreadsheet without a UPI reference are recorded as paid offline.
+- **Jersey order.** In **Players → Export**, choose "Jersey order". It lists approved players with the name on the jersey and size, plus a size-totals sheet.
 
 ## 6. Check the live site
 
@@ -104,7 +115,7 @@ Work through this list once after every first deployment:
 - [ ] The home page shows the hero and the countdown.
 - [ ] `/admin/signup` redirects to the sign-in page. There is no way to create an account.
 - [ ] In a private window, `/admin`, `/admin/auction` and `/api/admin/players/export?preset=all&format=csv` redirect to sign-in or return 401.
-- [ ] Submit a test registration on **staging**, download the acknowledgement and check its status.
+- [ ] Submit a test registration on **staging** with a real ₹1 UPI payment (set the fee to 1 first), download the acknowledgement, check its status, then match it on **Check payments** with that day's bank statement. Set the fee back afterwards.
 - [ ] Open a player's document from the admin console and copy its address. Open that address in a private window more than a minute later: it must be refused.
 - [ ] The audit log shows your sign-in.
 
@@ -129,7 +140,7 @@ Completed auctions are never deleted, so results stay in the reports and exports
 **Projector**
 - On the projector computer, sign in as an Auction Admin, open the auction and choose **Big screen**.
 - Press the full-screen button. The big screen has no controls, so it can stay signed in all day.
-- The display never shows mobile numbers or other private fields.
+- The display never shows flat numbers, payment details or other private fields.
 
 **Connection**
 - The control room shows "Live updates" while Realtime is connected.

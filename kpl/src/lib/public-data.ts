@@ -44,6 +44,10 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   require_gender: false,
   require_address: false,
   require_id_document: false,
+  registration_fee: 350,
+  upi_id: null,
+  upi_payee_name: null,
+  max_teams: 4,
   auction_date: null,
   auction_venue: null,
   publish_auction_results: false,
@@ -128,9 +132,9 @@ export interface PublicSquadPlayer {
   team_id: string;
   player_id: string;
   full_name: string;
-  playing_role: string;
-  batting_style: string;
-  bowling_style: string;
+  playing_role: string | null;
+  batting_style: string | null;
+  bowling_style: string | null;
   photo_path: string | null;
   is_captain: boolean;
   acquisition: string;
