@@ -1,6 +1,6 @@
 # Deploying KPL 2027
 
-The app runs on Vercel and stores everything in one Supabase project: Postgres, Auth, Storage and Realtime. Plan for two Supabase projects:
+The website runs on Netlify (or any host that runs Next.js 16, such as Vercel) and stores everything in one Supabase project: Postgres, Auth, Storage and Realtime. Every step below works in a phone browser set to "Desktop site". [BROWSER-SETUP.md](BROWSER-SETUP.md) is the same guide written as a checklist for Claude in Chrome. Plan for two Supabase projects:
 
 - **Production**: real players, real auction.
 - **Staging**: previews, testing, and the browser tests. Browser tests create data, so they must never run against production.
@@ -10,14 +10,14 @@ Allow about an hour for a first deployment.
 ## 1. Create the Supabase project
 
 1. Create a project in the region closest to your players, for example Mumbai (`ap-south-1`).
-2. Choose the Pro plan for the auction season. It adds daily backups and point-in-time recovery, which you want on auction day.
+2. The Free plan is enough to run KPL. Know its limits: 500 MB database, 1 GB file storage (photos are shrunk to a few hundred KB on the player's phone, so this holds over a thousand players), and **a free project pauses after a week with little activity**. Open the site the day before the auction and restore the project from the dashboard if it has paused. The Pro plan never pauses and adds daily backups, which is worth it for the auction season if the budget allows.
 3. Save the database password in your password manager. It is not needed by the app.
 
-## 2. Apply the database migrations
+## 2. Create the database
 
-The files in `supabase/migrations` create the schema, the security policies, the auction engine and the storage buckets. Apply all of them, in file-name order.
+**From the dashboard (easiest, works on a phone).** Open `kpl/supabase/setup.sql` on GitHub, tap **Raw**, select all and copy. In Supabase open **SQL Editor → New query**, paste, and press **Run**. It takes a few seconds and should end with "Success. No rows returned". The file runs as one transaction: if it stops with an error nothing was changed, so fix the cause and run it again. Run it only once, on a new empty project.
 
-**With the Supabase CLI (recommended)**
+**With the Supabase CLI instead** (from a computer):
 
 ```bash
 cd kpl
@@ -26,7 +26,7 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
 
-**From the dashboard instead.** Open the SQL editor and run each file, oldest first, from `20261212000100_foundation.sql` to `20261212001000_payment_qr.sql`. Run each file once, and run it whole.
+**Later updates.** New database changes arrive as new files in `supabase/migrations`. Run only the new ones, oldest first, in the SQL Editor. Never run `setup.sql` again on a project that is already set up.
 
 Then check three things:
 
@@ -57,28 +57,47 @@ Under Authentication:
 
 You don't need custom SMTP: there is no email sign-up or self-service password reset. A Super Admin resets passwords from **Administrators**.
 
-## 4. Deploy to Vercel
+## 4. Put the website online with Netlify
 
-1. Import the GitHub repository into Vercel.
-2. Set **Root Directory** to `kpl`. The framework preset is detected as Next.js.
-3. Add these environment variables:
+The repository has a `netlify.toml` that tells Netlify the app is in the `kpl` folder, so there is little to choose.
 
-   | Variable | Where to find it | Environments |
+1. Sign in at netlify.com with your GitHub account and choose **Add new project → Import an existing project → GitHub**. Pick the `car-dodge` repository and allow Netlify access to it.
+2. Leave the build settings as Netlify reads them from `netlify.toml` (base directory `kpl`, build command `npm run build`). Choose the branch that holds the KPL code, normally `main`.
+3. Before the first deploy, open **Add environment variables** (or later **Site configuration → Environment variables**) and add:
+
+   | Variable | Where to find it | Mark as secret |
    | --- | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API | All |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page, the anon (publishable) key | All |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Same page, the service-role (secret) key | All, marked **Sensitive** |
-   | `NEXT_PUBLIC_SITE_URL` | Your public URL, e.g. `https://kpl2027.in` | All |
+   | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API → Project URL | No |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page, the **anon / publishable** key | No |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Same page, the **service_role / secret** key | **Yes** ("Contains secret values") |
+   | `NEXT_PUBLIC_SITE_URL` | Your site address, e.g. `https://kpl2027.netlify.app` (update it if you add a domain) | No |
 
-   Point Preview environments at the **staging** project, not production.
+   Copy the keys straight from one tab to the other. Never paste them into a chat, an email or a document. Never give the service-role key a `NEXT_PUBLIC_` prefix: the app reads it only in server code, after a permission check.
 
-   Never give the service-role key a `NEXT_PUBLIC_` prefix. The app reads it only in server code, after a permission check, to create admin accounts and sign private file URLs.
+4. Deploy. The first build takes a few minutes. Netlify gives you an address like `https://kpl2027.netlify.app`; you can rename it under **Site configuration → Change site name**, or add your own domain under **Domain management**. Then put the final address in `NEXT_PUBLIC_SITE_URL` and in Supabase → Authentication → URL Configuration → Site URL, and redeploy.
 
-4. Deploy, then add your domain under Settings → Domains.
+**Netlify free plan.** The free plan has 300 credits a month and the site pauses if they run out. Publishing a new version of the code uses 15 credits, but everyday work (players, payments, news, teams, settings and the auction) happens in the admin console and needs no publishing. Player photos load from Supabase, not Netlify. Check **Usage** in Netlify the week before the auction.
+
+**If the build stops on "secrets scanning".** The three `NEXT_PUBLIC_` values are public by design and `netlify.toml` already tells the scanner to skip them. If the log names another variable, read which one: never skip `SUPABASE_SERVICE_ROLE_KEY`.
+
+**Vercel instead.** Import the repository, set **Root Directory** to `kpl`, and add the same four variables (mark the service-role key **Sensitive**). Vercel's free Hobby plan is for non-commercial use only.
 
 ## 5. Create the first Super Admin
 
-Run this from a trusted computer, never from CI:
+**From a phone, in the Supabase dashboard.**
+
+1. Authentication → Users → **Add user → Create new user**. Enter your email and a strong password (12 or more characters with upper case, lower case and a number) and tick **Auto Confirm User**.
+2. SQL Editor → New query. Paste this, with your own email and name, and press Run:
+
+   ```sql
+   insert into public.admin_profiles (id, email, full_name, role, must_change_password)
+   select id, email, 'Your Name', 'super_admin', true
+   from auth.users where email = 'you@example.com';
+   ```
+
+   It should say "1 row". If it says "0 rows", the email does not match the user you created.
+
+**From a computer,** run this instead (never from CI):
 
 ```bash
 cd kpl
@@ -86,7 +105,7 @@ SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<secret> \
   npm run admin:create -- --email you@example.com --name "Your Name"
 ```
 
-It prints a temporary password once. Sign in at `/admin/login` and the console asks you to set your own password. Then:
+It prints a temporary password once. Either way, sign in at `/admin/login` and the console asks you to set your own password. Then:
 
 1. Open **Account security** and set up two-step verification.
 2. In **Settings → Administrator security**, turn on "Require two-step verification for every administrator". The console refuses this until your own account is enrolled, so you can't lock yourself out.

@@ -5,6 +5,7 @@ import { ImageUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getBrowserClient } from "@/lib/supabase/client";
+import { shrinkImage } from "@/lib/shrink-image";
 
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
@@ -16,11 +17,12 @@ export function PhotoUploader({ url, onUploaded, label = "Upload photo" }: { url
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(url ?? null);
-  async function pick(file?: File) {
-    if (!file) return;
-    if (!EXT[file.type]) return toast.error("Choose a JPG, PNG or WebP image.");
-    if (file.size > 5 * 1024 * 1024) return toast.error("Choose an image smaller than 5 MB.");
+  async function pick(original?: File) {
+    if (!original) return;
+    if (!EXT[original.type]) return toast.error("Choose a JPG, PNG or WebP image.");
+    if (original.size > 10 * 1024 * 1024) return toast.error("Choose an image smaller than 10 MB.");
     setBusy(true);
+    const file = await shrinkImage(original);
     const path = `admin/${crypto.randomUUID()}.${EXT[file.type]}`;
     const { error } = await getBrowserClient().storage.from("player-photos").upload(path, file, { contentType: file.type });
     if (error) {

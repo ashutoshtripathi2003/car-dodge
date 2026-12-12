@@ -1,0 +1,16 @@
+# Netlify settings for the KPL 2027 platform. The app lives in the kpl/ folder.
+# Netlify detects Next.js and adds its Next.js runtime automatically.
+# Add the environment variables in the Netlify dashboard, never in this file:
+# see kpl/docs/DEPLOYMENT.md.
+
+[build]
+  base = "kpl"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # These values are public by design: Next.js puts them in the browser
+  # JavaScript, so Netlify's secret scanner must not fail the build on them.
+  # The service role key is NOT listed here and stays scanned.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SITE_URL"

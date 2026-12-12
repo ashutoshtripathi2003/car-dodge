@@ -7,10 +7,10 @@ The official platform for KPL 2027, the Krishnadham Premier League. It has four 
 - **Admin console.** A private, role-based console: player database, imports and exports, teams, content, settings, administrators and the audit log.
 - **Live auction.** A server-authoritative bidding engine, an operator control room, a projector display and auction reports.
 
-Built with Next.js (App Router), React, TypeScript, Tailwind CSS, Framer Motion, Supabase (Postgres, Auth, Storage, Realtime) and Recharts. It deploys to Vercel.
+Built with Next.js (App Router), React, TypeScript, Tailwind CSS, Framer Motion, Supabase (Postgres, Auth, Storage, Realtime) and Recharts. It deploys to Netlify (settings in `netlify.toml` at the repository root) or Vercel.
 
 - Architecture and security model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Going live: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- Going live: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), or [docs/BROWSER-SETUP.md](docs/BROWSER-SETUP.md) to have Claude in Chrome do it with you
 
 ## Run it locally
 
@@ -57,6 +57,7 @@ Players can submit the registration form once a Super Admin uploads the committe
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` / `npm run typecheck` | ESLint and TypeScript checks |
 | `npm run test:db` | Database tests: RLS, permissions, registration rules, and the auction engine under concurrent bids |
+| `npm run db:setup-sql` | Rebuild `supabase/setup.sql`, the single-paste database setup, after adding a migration. `test:db` fails if you forget |
 | `npm run test:e2e` | Browser tests with Playwright |
 | `npm run admin:create` | Create or promote a Super Admin. This is the only way to create the first administrator. |
 

@@ -9,6 +9,7 @@ import { Checkbox, Field, Input } from "@/components/ui/field";
 import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { downloadAcknowledgement } from "@/lib/ack-pdf";
+import { shrinkImage } from "@/lib/shrink-image";
 import { TSHIRT_SIZES } from "@/lib/labels";
 import { registrationSchema, UPLOAD_RULES } from "@/lib/validation";
 import { requestUploadUrl, submitRegistration } from "./actions";
@@ -365,6 +366,8 @@ async function uploadFile(token: string, kind: "photo" | "payment_proof", file: 
     throw new Error(kind === "payment_proof" ? "Choose a JPG, PNG, WebP or PDF file." : "Choose a JPG, PNG or WebP photo.");
   }
   if (file.size > rule.maxBytes) throw new Error(`Choose a file smaller than ${rule.maxBytes / 1024 / 1024} MB.`);
+  // Shrink photos and screenshots on the phone before sending them. Screenshots keep more pixels so the text stays readable.
+  file = await shrinkImage(file, { maxSide: kind === "photo" ? 1600 : 2000 });
   const signed = await requestUploadUrl({ submission_token: token, kind, mime_type: file.type, size_bytes: file.size });
   if (!signed.ok) throw new Error(signed.error);
   const { bucket, path, token: uploadToken } = signed.data!;

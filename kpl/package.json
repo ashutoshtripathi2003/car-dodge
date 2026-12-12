@@ -12,7 +12,8 @@
     "test:e2e": "playwright test",
     "stack:start": "bash scripts/local-stack/start.sh",
     "stack:stop": "bash scripts/local-stack/stop.sh",
-    "admin:create": "node scripts/create-super-admin.mjs"
+    "admin:create": "node scripts/create-super-admin.mjs",
+    "db:setup-sql": "node scripts/build-setup-sql.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
