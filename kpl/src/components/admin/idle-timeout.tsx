@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 
 /** Signs the administrator out after a period without keyboard, mouse or touch activity. */
 export function IdleTimeout({ minutes }: { minutes: number }) {
-  const last = useRef(Date.now());
+  const last = useRef(0);
   const [warn, setWarn] = useState(false);
   useEffect(() => {
     if (!minutes) return;
+    last.current = Date.now();
     const bump = () => {
       last.current = Date.now();
       setWarn(false);
@@ -29,7 +30,7 @@ export function IdleTimeout({ minutes }: { minutes: number }) {
   if (!warn) return null;
   return (
     <div role="alertdialog" aria-live="assertive" className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-gold/40 bg-night p-4 shadow-2xl">
-      <p className="text-sm font-semibold">You'll be signed out in under a minute</p>
+      <p className="text-sm font-semibold">You’ll be signed out in under a minute</p>
       <p className="mt-1 text-sm text-steel">For security, inactive sessions end automatically.</p>
       <Button size="sm" className="mt-3" onClick={() => { setWarn(false); }}>Stay signed in</Button>
     </div>

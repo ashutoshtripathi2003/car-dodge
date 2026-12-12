@@ -75,6 +75,7 @@ export function RegistrationForm({ rules }: { rules: RegistrationRules }) {
   // Restore an unfinished draft from this browser tab only (sessionStorage is
   // cleared when the tab closes, which matters on shared devices).
   useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from sessionStorage, which the server cannot read */
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) {
@@ -93,6 +94,7 @@ export function RegistrationForm({ rules }: { rules: RegistrationRules }) {
       setToken(crypto.randomUUID());
     }
     loaded.current = true;
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   useEffect(() => {

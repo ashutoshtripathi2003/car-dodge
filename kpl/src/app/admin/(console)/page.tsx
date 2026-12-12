@@ -41,8 +41,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // Fill missing days so the chart shows an honest 30-day window.
   const byDay = new Map(s.daily.map((d) => [d.day, d.count]));
-  const days = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(Date.now() - (29 - i) * 86400000);
+  const days = lastDays(30).map((d) => {
     const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
     return { day: key, label: formatDate(key, { day: "numeric", month: "short", year: undefined }), count: byDay.get(key) ?? 0 };
   });
@@ -66,7 +65,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <PageHeader title={`Welcome back, ${firstName}`} description={`${label(ctx.profile.role)}. Here's where the season stands today.`} />
       {denied && (
         <p role="alert" className="mb-6 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
-          Your role doesn't include access to that page. Ask a Super Admin if you need it.
+          Your role doesn’t include access to that page. Ask a Super Admin if you need it.
         </p>
       )}
       {s.running_auction && (can(ctx, "run_auction") || can(ctx, "manage_pool")) && (
@@ -177,4 +176,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
     </>
   );
+}
+
+/** The last n calendar days, oldest first. */
+function lastDays(n: number) {
+  const now = Date.now();
+  return Array.from({ length: n }, (_, i) => new Date(now - (n - 1 - i) * 86400000));
 }

@@ -17,9 +17,13 @@ export function Countdown({ target, doneLabel = "The season is underway" }: { ta
   const t = new Date(target).getTime();
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, []);
   const p = parts(t, now ?? t - 1);
   if (now !== null && p.done) {

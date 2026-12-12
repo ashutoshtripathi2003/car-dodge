@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -64,7 +64,6 @@ export function PlayerImport() {
   const [eligible, setEligible] = useState(false);
   const [update, setUpdate] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
-  const checkRow = useCallback(check, []);
 
   if (result) {
     return (
@@ -86,7 +85,7 @@ export function PlayerImport() {
   return (
     <ImportWizard<ImportRow>
       fields={FIELDS}
-      check={checkRow}
+      check={check}
       describe={(v) => <><span className="font-medium">{v.full_name}</span> <span className="text-steel">{label(v.playing_role)}, {v.mobile}</span></>}
       options={
         <section className="flex flex-wrap items-end gap-6 rounded-xl border border-line bg-night/40 p-4">

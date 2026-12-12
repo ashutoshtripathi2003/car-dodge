@@ -26,6 +26,7 @@ export function MfaPanel({ required }: { required: boolean }) {
     setFactors((data?.totp ?? []) as Factor[]);
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads factors from Supabase Auth once on mount
     load();
   }, []);
 

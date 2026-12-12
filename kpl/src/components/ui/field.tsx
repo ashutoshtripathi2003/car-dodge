@@ -1,5 +1,8 @@
-import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+"use client";
+import { forwardRef, useSyncExternalStore, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "./cn";
+
+const noopSubscribe = () => () => {};
 
 const control =
   "w-full rounded-lg border border-line bg-night/60 px-3.5 text-paper placeholder:text-steel/60 transition focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/25 disabled:opacity-50 aria-[invalid=true]:border-danger";
@@ -45,10 +48,13 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
-  { className, ...p },
+  { className, readOnly, ...p },
   ref,
 ) {
-  return <textarea ref={ref} className={cn(control, "min-h-28 py-2.5 leading-relaxed", className)} {...p} />;
+  // Text typed into a server-rendered textarea before hydration gets merged
+  // with React's value, so keep it read-only until this component is live.
+  const live = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  return <textarea ref={ref} className={cn(control, "min-h-28 py-2.5 leading-relaxed", className)} readOnly={readOnly || !live} {...p} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
