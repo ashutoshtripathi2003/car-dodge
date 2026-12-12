@@ -26,7 +26,7 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
 
-**From the dashboard instead.** Open the SQL editor and run each file, oldest first, from `20261212000100_foundation.sql` to `20261212000900_upi_registration.sql`. Run each file once, and run it whole.
+**From the dashboard instead.** Open the SQL editor and run each file, oldest first, from `20261212000100_foundation.sql` to `20261212001000_payment_qr.sql`. Run each file once, and run it whole.
 
 Then check three things:
 
@@ -96,7 +96,7 @@ It prints a temporary password once. Sign in at `/admin/login` and the console a
    - **Content Admin**: edits the website.
 
    Each person gets a one-time temporary password to pass on in person.
-4. In **Settings → Registration and tournament rules**, enter the UPI ID players pay to, the name shown to payers, the fee and the number of teams. The registration form appears only once a UPI ID is saved.
+4. In **Settings → Registration and tournament rules**, upload the payment QR code from the committee's bank or UPI business app, check the fee and the number of teams, and choose **Save rules**. The UPI ID inside the QR code is read and filled in for you (it powers the one-tap pay button on phones); a QR code that is not a UPI payment code is refused. Until a QR code or UPI ID is saved, players see "QR code coming soon" and cannot submit.
 
 ## Registration payments
 

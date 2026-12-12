@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   registration_fee: 350,
   upi_id: null,
   upi_payee_name: null,
+  payment_qr_path: null,
   max_teams: 4,
   auction_date: null,
   auction_venue: null,

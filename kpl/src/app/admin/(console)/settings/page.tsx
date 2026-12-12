@@ -35,7 +35,7 @@ export default async function SettingsPage() {
               <PanelHeader title="Registration and tournament rules" />
               <div className="p-5"><RulesForm initial={{
                 registration_open: s.registration_open, registration_deadline: isoToIstLocal(s.registration_deadline), registration_prefix: s.registration_prefix,
-                registration_fee: String(s.registration_fee), upi_id: s.upi_id ?? "", upi_payee_name: s.upi_payee_name ?? "", max_teams: String(s.max_teams),
+                registration_fee: String(s.registration_fee), upi_id: s.upi_id ?? "", upi_payee_name: s.upi_payee_name ?? "", payment_qr_path: s.payment_qr_path, max_teams: String(s.max_teams),
                 publish_auction_results: s.publish_auction_results, show_auction_prices: s.show_auction_prices,
                 overs_per_innings: String(s.overs_per_innings), points_for_win: String(s.points_for_win), points_for_tie: String(s.points_for_tie), points_for_no_result: String(s.points_for_no_result),
               }} /></div>

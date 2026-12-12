@@ -44,6 +44,7 @@ export interface SiteSettings {
   registration_fee: number;
   upi_id: string | null;
   upi_payee_name: string | null;
+  payment_qr_path: string | null;
   max_teams: number;
   auction_date: string | null;
   auction_venue: string | null;

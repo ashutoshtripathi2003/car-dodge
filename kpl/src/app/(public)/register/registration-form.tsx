@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Download, FileText, ImageUp, Loader2, Smartphone, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, Download, FileText, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
@@ -17,8 +17,11 @@ export interface RegistrationSetup {
   tournament: string;
   prefix: string;
   fee: number;
-  upiId: string;
+  /** UPI ID for the copy button and the phone pay link. Null until the committee sets one. */
+  upiId: string | null;
   payeeName: string;
+  /** The committee's own QR code image. Shown instead of a generated one. */
+  qrUrl: string | null;
 }
 
 interface Uploaded {
@@ -35,7 +38,7 @@ const emptyDetails = { full_name: "", flat_number: "", jersey_name: "", tshirt_s
 type Details = typeof emptyDetails;
 
 /** A UPI payment link every UPI app understands. The note helps the committee match payments. */
-export function upiLink(s: RegistrationSetup, d: Pick<Details, "full_name" | "flat_number">) {
+export function upiLink(s: RegistrationSetup & { upiId: string }, d: Pick<Details, "full_name" | "flat_number">) {
   const note = `${s.prefix} ${d.flat_number} ${d.full_name.split(" ")[0] ?? ""}`.replace(/[^A-Za-z0-9 -]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
   const q = new URLSearchParams({ pa: s.upiId, pn: s.payeeName, am: s.fee.toFixed(2), cu: "INR", tn: note || "KPL registration" });
   return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
@@ -102,8 +105,11 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
     });
   }
 
+  const payable = Boolean(setup.qrUrl || setup.upiId);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!payable) return;
     const check = registrationSchema.safeParse(payload());
     if (!check.success) {
       const errs: Errors = {};
@@ -240,9 +246,10 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           />
           {errors.consent && <p role="alert" className="ml-7.5 mt-1 text-sm text-danger">{errors.consent}</p>}
         </div>
-        <Button type="submit" size="lg" variant="ember" loading={submitting} className="w-full sm:w-auto">
+        <Button type="submit" size="lg" variant="ember" loading={submitting} disabled={!payable} className="w-full sm:w-auto">
           Submit registration
         </Button>
+        {!payable && <p className="text-sm text-steel">You can submit once the payment QR code is added above.</p>}
       </section>
     </form>
   );
@@ -260,63 +267,93 @@ function SectionTitle({ id, step, title }: { id: string; step: number; title: st
 }
 
 function PaymentPanel({ setup, details }: { setup: RegistrationSetup; details: Details }) {
-  const link = upiLink(setup, details);
-  const [qr, setQr] = useState<string | null>(null);
+  const upiId = setup.upiId;
+  const link = upiId ? upiLink({ ...setup, upiId }, details) : null;
+  const [generated, setGenerated] = useState<string | null>(null);
   useEffect(() => {
+    // Generate a QR only when the committee has not uploaded its own.
+    if (!link || setup.qrUrl) return;
     let live = true;
     import("qrcode").then((QR) =>
       QR.toDataURL(link, { margin: 1, width: 360, errorCorrectionLevel: "M", color: { dark: "#05070d", light: "#ffffff" } }).then((url) => {
-        if (live) setQr(url);
+        if (live) setGenerated(url);
       }),
     );
     return () => {
       live = false;
     };
-  }, [link]);
+  }, [link, setup.qrUrl]);
 
   async function copy() {
+    if (!upiId) return;
     try {
-      await navigator.clipboard.writeText(setup.upiId);
+      await navigator.clipboard.writeText(upiId);
       toast.success("UPI ID copied");
     } catch {
       toast.error("Copy failed. Select the UPI ID and copy it yourself.");
     }
   }
 
+  const fee = setup.fee.toLocaleString("en-IN");
+  const qr = setup.qrUrl ?? generated;
+  const ready = Boolean(setup.qrUrl || upiId);
+
   return (
     <div className="mt-6 grid gap-6 rounded-2xl border border-line bg-night/60 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
       <div className="space-y-4">
-        <p className="text-mist">
-          Pay exactly <span className="font-semibold text-paper">₹{setup.fee.toLocaleString("en-IN")}</span> to the KPL committee with any UPI app: Google Pay, PhonePe, Paytm or your bank&rsquo;s app.
-        </p>
-        <a href={link} className={buttonClass("gold", "lg", "w-full sm:hidden")}>
-          <Smartphone className="size-4" aria-hidden /> Pay ₹{setup.fee.toLocaleString("en-IN")} with a UPI app
-        </a>
-        <dl className="grid gap-1 text-sm">
-          <dt className="text-steel">UPI ID</dt>
-          <dd className="flex flex-wrap items-center gap-2">
-            <span className="select-all break-all font-semibold text-paper">{setup.upiId}</span>
-            <Button type="button" size="sm" variant="subtle" onClick={copy}>
-              <Copy className="size-3.5" aria-hidden /> Copy
-            </Button>
-          </dd>
-          <dt className="mt-2 text-steel">Name shown in your app</dt>
-          <dd className="text-paper">{setup.payeeName}</dd>
-        </dl>
-        <p className="text-sm text-steel">
-          After paying, open the payment in your UPI app and copy the 12-digit reference number into the box below.
-        </p>
+        {ready ? (
+          <p className="text-mist">
+            Pay exactly <span className="font-semibold text-paper">₹{fee}</span> to the KPL committee with any UPI app: Google Pay, PhonePe, Paytm or your bank&rsquo;s app.
+          </p>
+        ) : (
+          <p className="text-mist">
+            The registration fee is <span className="font-semibold text-paper">₹{fee}</span>. The committee is adding the payment QR code here shortly.
+            You can fill in your details now and submit once it appears.
+          </p>
+        )}
+        {link && (
+          <a href={link} className={buttonClass("gold", "lg", "w-full sm:hidden")}>
+            <Smartphone className="size-4" aria-hidden /> Pay ₹{fee} with a UPI app
+          </a>
+        )}
+        {upiId && (
+          <dl className="grid gap-1 text-sm">
+            <dt className="text-steel">UPI ID</dt>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="select-all break-all font-semibold text-paper">{upiId}</span>
+              <Button type="button" size="sm" variant="subtle" onClick={copy}>
+                <Copy className="size-3.5" aria-hidden /> Copy
+              </Button>
+            </dd>
+            <dt className="mt-2 text-steel">Name shown in your app</dt>
+            <dd className="text-paper">{setup.payeeName}</dd>
+          </dl>
+        )}
+        {ready && (
+          <p className="text-sm text-steel">
+            After paying, open the payment in your UPI app and copy the 12-digit reference number into the box below.
+          </p>
+        )}
       </div>
       <figure className="mx-auto w-44 shrink-0 sm:w-48">
-        <div className="aspect-square overflow-hidden rounded-xl bg-white p-1.5">
-          {qr ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt={`UPI QR code to pay ₹${setup.fee} to ${setup.upiId}`} className="size-full" />
-          ) : (
-            <div className="grid size-full place-items-center"><Loader2 className="size-6 animate-spin text-night" aria-hidden /></div>
-          )}
-        </div>
-        <figcaption className="mt-2 text-center text-xs text-steel">Scan with any UPI app</figcaption>
+        {ready ? (
+          <div className="aspect-square overflow-hidden rounded-xl bg-white p-1.5">
+            {qr ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qr} alt={`UPI QR code to pay the ₹${fee} registration fee`} className="size-full object-contain" />
+            ) : (
+              <div className="grid size-full place-items-center"><Loader2 className="size-6 animate-spin text-night" aria-hidden /></div>
+            )}
+          </div>
+        ) : (
+          <div className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-line p-4 text-center">
+            <span>
+              <QrCode className="mx-auto size-8 text-steel" aria-hidden />
+              <span className="mt-2 block text-xs text-steel">QR code coming soon</span>
+            </span>
+          </div>
+        )}
+        <figcaption className="mt-2 text-center text-xs text-steel">{ready ? "Scan with any UPI app" : "Payment QR code"}</figcaption>
       </figure>
     </div>
   );

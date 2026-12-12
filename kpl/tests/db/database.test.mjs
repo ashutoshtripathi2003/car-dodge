@@ -173,7 +173,11 @@ describe('registration', () => {
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload()])), /KPL_REGISTRATION_CLOSED/);
     await asSuper((c) => c.query('update public.site_settings set registration_open = true, upi_id = null'));
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload()])), /KPL_PAYMENTS_NOT_SET_UP/);
-    await asSuper((c) => c.query(`update public.site_settings set upi_id = 'kplcommittee@okaxis'`));
+    // An uploaded QR code on its own is enough.
+    await asSuper((c) => c.query(`update public.site_settings set payment_qr_path = 'site/${uid()}.png'`));
+    await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
+    await expectError(asContent((c) => c.query(`update public.site_settings set payment_qr_path = null`)), /KPL_FORBIDDEN/);
+    await asSuper((c) => c.query(`update public.site_settings set upi_id = 'kplcommittee@okaxis', payment_qr_path = null`));
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ payment_utr: '12345' })])), /12-digit/);
   });
   test('status lookup requires the registration ID and flat number', async () => {

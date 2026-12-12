@@ -47,7 +47,7 @@ The gateway has no Realtime server. The auction room shows "Updating every 2 sec
 
 The platform ships with no demo data. Create teams, news and fixtures from the console, or import players from a spreadsheet: open **Players**, then **Import**.
 
-The registration form stays hidden until a Super Admin enters the committee's UPI ID in **Settings → Registration and tournament rules**. The same section sets the fee (₹350 by default) and the number of teams (4 by default; the database refuses more active teams than this).
+Players can submit the registration form once a Super Admin uploads the committee's payment QR code (or types a UPI ID) in **Settings → Registration and tournament rules**. Until then the form shows an empty "QR code coming soon" space and the submit button is off. The same section sets the fee (₹350 by default) and the number of teams (4 by default; the database refuses more active teams than this).
 
 ## Scripts
 

@@ -40,6 +40,7 @@ const rulesSchema = z.object({
   points_for_win: z.coerce.number().int().min(0).max(10),
   points_for_tie: z.coerce.number().int().min(0).max(10),
   points_for_no_result: z.coerce.number().int().min(0).max(10),
+  payment_qr_path: mediaPath,
 }).and(siteRegistrationSchema).transform((v) => ({ ...v, upi_id: v.upi_id || null, upi_payee_name: v.upi_payee_name ?? null }));
 
 const securitySchema = z.object({
@@ -57,9 +58,6 @@ export async function saveWebsite(input: unknown) {
 export async function saveRules(input: unknown) {
   return adminAction("manage_settings", async ({ supabase }) => {
     const d = rulesSchema.parse(input);
-    if (d.registration_open && !d.upi_id) {
-      return { ok: false as const, error: "Add the UPI ID players pay to before opening registrations.", fieldErrors: { upi_id: "Required while registrations are open" } };
-    }
     const { count } = await supabase.from("teams").select("id", { count: "exact", head: true }).eq("is_active", true);
     if ((count ?? 0) > d.max_teams) {
       return { ok: false as const, error: `${count} teams are active. Deactivate some teams before lowering the limit to ${d.max_teams}.`, fieldErrors: { max_teams: `${count} teams are active` } };

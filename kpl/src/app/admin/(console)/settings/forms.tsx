@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
 import { MediaUpload } from "@/components/admin/media-upload";
+import { PaymentQrUpload } from "@/components/admin/payment-qr-upload";
 import type { ActionResult } from "@/lib/errors";
 import { saveAuctionSettings, saveRules, saveSecurity, saveWebsite } from "./actions";
 
@@ -74,7 +75,7 @@ export function WebsiteForm({ initial }: { initial: Website }) {
 
 type Rules = {
   registration_open: boolean; registration_deadline: string; registration_prefix: string; registration_fee: string; upi_id: string;
-  upi_payee_name: string; max_teams: string; publish_auction_results: boolean; show_auction_prices: boolean; overs_per_innings: string;
+  upi_payee_name: string; payment_qr_path: string | null; max_teams: string; publish_auction_results: boolean; show_auction_prices: boolean; overs_per_innings: string;
   points_for_win: string; points_for_tie: string; points_for_no_result: string;
 };
 
@@ -98,10 +99,19 @@ export function RulesForm({ initial }: { initial: Rules }) {
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold">UPI payment</legend>
         <p className="max-w-2xl text-sm text-steel">
-          Players scan a QR code for this UPI ID, pay the fee, and enter the 12-digit UPI reference (UTR) from their payment app.
-          Use the committee&apos;s bank account or a business UPI ID: some apps limit payments to personal UPI IDs opened from a link.
-          The registration form stays hidden until a UPI ID is saved.
+          Players scan the QR code, pay the fee, and enter the 12-digit UPI reference (UTR) from their payment app.
+          Upload the QR code from the committee&apos;s bank or UPI business app: the UPI ID inside it is filled in below, so phones also get a one-tap pay button.
+          Until a QR code or UPI ID is saved, the form shows an empty QR space and players cannot submit.
         </p>
+        <PaymentQrUpload
+          value={v.payment_qr_path}
+          onChange={(path, found) => setV((s) => ({
+            ...s,
+            payment_qr_path: path,
+            upi_id: found?.upiId ?? s.upi_id,
+            upi_payee_name: found?.payee && !s.upi_payee_name ? found.payee : s.upi_payee_name,
+          }))}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="UPI ID" htmlFor="rl-upi_id" error={errors.upi_id} hint="For example kplcommittee@okaxis"><Input autoComplete="off" spellCheck={false} {...t("upi_id")} /></Field>
           <Field label="Name shown to the payer" htmlFor="rl-upi_payee_name" error={errors.upi_payee_name} hint="Optional. Defaults to the tournament name"><Input {...t("upi_payee_name")} /></Field>
