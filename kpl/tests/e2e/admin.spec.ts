@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { flat, hasAdmin, nextToast, registerPlayer, runTag, signIn, utr } from "./helpers";
+
+test.skip(!hasAdmin, "Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run admin tests");
+
+test("bad credentials get a generic message", async ({ page }) => {
+  await page.goto("/admin/login");
+  await page.fill("#email", process.env.E2E_ADMIN_EMAIL!);
+  await page.fill("#password", "definitely-not-the-password-1A");
+  await page.click("button[type=submit]");
+  await expect(page.locator("form [role=alert]")).toContainText(/not recognised/i);
+});
+
+test("a super admin can reach every console area", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await signIn(page);
+  for (const path of ["/admin", "/admin/players", "/admin/players/import", "/admin/players/payments", "/admin/teams", "/admin/auction", "/admin/auction/reports",
+    "/admin/fixtures", "/admin/news", "/admin/pages", "/admin/gallery", "/admin/sponsors", "/admin/messages", "/admin/settings", "/admin/users", "/admin/audit"]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(200);
+    expect(new URL(page.url()).pathname, path).toBe(path);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("player exports download as files", async ({ page }) => {
+  await signIn(page);
+  for (const format of ["csv", "xlsx", "pdf"]) {
+    const res = await page.request.get(`/api/admin/players/export?preset=all&format=${format}`);
+    expect(res.status(), format).toBe(200);
+    expect(res.headers()["content-disposition"]).toContain(`.${format}`);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+  }
+});
+
+test("sign-ins are recorded in the audit log", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/audit?area=auth");
+  await expect(page.getByText("Signed in").first()).toBeVisible();
+});
+
+test("payments are matched from a bank statement, then the player can be approved", async ({ page, context }) => {
+  const name = `Paying Player ${runTag()}`;
+  const ref = utr();
+  const regId = await registerPlayer(await context.newPage(), { name, flat: flat(), utr: ref });
+
+  await signIn(page);
+  await page.goto("/admin/players/payments");
+  await expect(page.getByText(ref)).toBeVisible();
+
+  // A statement in the usual bank layout: title lines, then a table with the UPI reference inside the narration.
+  const statement = [
+    "Account statement,,,",
+    "Date,Narration,Withdrawal,Deposit",
+    `12/12/2026,UPI/${ref}/PAYINGPLAYER/okicici,,350.00`,
+    "12/12/2026,UPI/111122223333/SOMEONE/okaxis,,500.00",
+  ].join("\n");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: /Upload bank statement/ }).click()]);
+  await chooser.setFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(statement) });
+  await expect(page.getByText(/1 match/)).toBeVisible();
+  await page.getByRole("button", { name: /^Verify 1 payment$/ }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Verify payments" }).click();
+  expect(await nextToast(page)).toMatch(/verified/i);
+
+  // Approval is now allowed.
+  await page.goto(`/admin/players?q=${regId}`);
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByText("Payment verified").first()).toBeVisible();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Set to Approved" }).click();
+  expect(await nextToast(page)).toMatch(/Approved/);
+});

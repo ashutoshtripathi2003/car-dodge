@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #04060c;
+  --color-night: #0a1330;
+  --color-night-2: #0f1b42;
+  --color-night-3: #16255a;
+  --color-line: #1d2a52;
+  --color-steel: #8f9bb8;
+  --color-mist: #c7cee0;
+  --color-paper: #f7f8fb;
+  --color-gold: #d4a537;
+  --color-gold-light: #f3d27a;
+  --color-gold-deep: #a0741b;
+  --color-ember: #ff6a13;
+  --color-ember-deep: #d94e00;
+  --color-success: #2fbf71;
+  --color-danger: #f0475c;
+  --color-info: #4c8dff;
+
+  --font-display: var(--font-big-shoulders), "Arial Narrow", sans-serif;
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --animate-beam: beam 9s ease-in-out infinite alternate;
+  --animate-pulse-live: pulse-live 1.6s ease-in-out infinite;
+
+  @keyframes beam {
+    0% { transform: rotate(-6deg); opacity: 0.55; }
+    100% { transform: rotate(5deg); opacity: 0.85; }
+  }
+  @keyframes pulse-live {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.85); }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-gold);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold-light);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .text-metal {
+    background: linear-gradient(176deg, #fff3c9 0%, var(--color-gold-light) 22%, var(--color-gold) 55%, var(--color-gold-deep) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-metal {
+    background: linear-gradient(160deg, #fbe7a6 0%, var(--color-gold) 48%, var(--color-gold-deep) 100%);
+  }
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.005em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Readable long-form text rendered from the CMS */
+  .prose-kpl {
+    color: var(--color-mist);
+    line-height: 1.7;
+    max-width: 68ch;
+  }
+  .prose-kpl h2 {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 700;
+    color: var(--color-paper);
+    margin: 2.2rem 0 0.6rem;
+    line-height: 1.1;
+  }
+  .prose-kpl h3 {
+    font-weight: 700;
+    color: var(--color-paper);
+    margin: 1.6rem 0 0.4rem;
+  }
+  .prose-kpl p { margin: 0 0 1rem; }
+  .prose-kpl ul, .prose-kpl ol { margin: 0 0 1rem 1.25rem; }
+  .prose-kpl ul { list-style: disc; }
+  .prose-kpl ol { list-style: decimal; }
+  .prose-kpl li { margin: 0.3rem 0; padding-left: 0.2rem; }
+  .prose-kpl li::marker { color: var(--color-gold); }
+  .prose-kpl strong { color: var(--color-paper); }
+  .prose-kpl a { color: var(--color-gold-light); text-decoration: underline; text-underline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
