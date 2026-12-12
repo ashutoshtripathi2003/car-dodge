@@ -53,11 +53,24 @@ export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
   };
 });
 
+/**
+ * Lenient guard for the account security page: signed in with an active admin
+ * profile, and past the MFA challenge if a factor is enrolled. It lets an
+ * administrator reach the page to enrol MFA or change a temporary password.
+ */
+export async function requireAdminSession() {
+  const ctx = await getAdminContext();
+  if (!ctx) redirect("/admin/login");
+  if (ctx.needsMfa && ctx.mfaEnrolled) redirect("/admin/login/verify");
+  return ctx;
+}
+
 /** Guard for admin pages. Redirects instead of rendering anything private. */
 export async function requireAdmin(permission?: Permission | Permission[]) {
   const ctx = await getAdminContext();
   if (!ctx) redirect("/admin/login");
   if (ctx.needsMfa) redirect(ctx.mfaEnrolled ? "/admin/login/verify" : "/admin/account/security?enroll=required");
+  if (ctx.profile.must_change_password) redirect("/admin/account/security?change=required");
   if (permission) {
     const list = Array.isArray(permission) ? permission : [permission];
     if (!list.some((p) => ctx.permissions.includes(p))) redirect("/admin?denied=1");
@@ -75,6 +88,7 @@ export class ForbiddenError extends Error {
 export async function assertPermission(permission: Permission | Permission[]) {
   const ctx = await getAdminContext();
   if (!ctx || ctx.needsMfa) throw new ForbiddenError("Your session has expired. Sign in again.");
+  if (ctx.profile.must_change_password) throw new ForbiddenError("Change your temporary password before continuing.");
   const list = Array.isArray(permission) ? permission : [permission];
   if (!list.some((p) => ctx.permissions.includes(p))) throw new ForbiddenError();
   return ctx;

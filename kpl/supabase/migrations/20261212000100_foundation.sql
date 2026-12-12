@@ -264,7 +264,7 @@ begin
   old_j := to_jsonb(old);
   new_j := to_jsonb(new);
   for k in select jsonb_object_keys(new_j) loop
-    if k not in ('updated_at') and (old_j -> k) is distinct from (new_j -> k) then
+    if k not in ('updated_at', 'last_login_at') and (old_j -> k) is distinct from (new_j -> k) then
       changes := changes || jsonb_build_object(k, jsonb_build_object('from', old_j -> k, 'to', new_j -> k));
     end if;
   end loop;

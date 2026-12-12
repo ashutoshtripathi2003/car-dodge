@@ -528,7 +528,7 @@ function PhotoUpload({
             </Button>
           )}
         </div>
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
       </div>
       {error ? (
         <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-danger">{error}</p>
@@ -597,7 +597,7 @@ function DocumentUploads({
           <Button id="reg-documents" type="button" variant="outline" size="lg" loading={busy} onClick={() => input.current?.click()} aria-invalid={Boolean(error) || undefined}>
             {!busy && <UploadCloud className="size-4" aria-hidden />} Upload document
           </Button>
-          <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
+          <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}

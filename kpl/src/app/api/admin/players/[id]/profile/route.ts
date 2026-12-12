@@ -1,0 +1,91 @@
+import { assertPermission, ForbiddenError } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { auditAs } from "@/lib/request";
+import { brandedPdf, fileResponse, finishPdf } from "@/lib/export";
+import { label } from "@/lib/labels";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  let ctx;
+  try {
+    ctx = await assertPermission("view_players");
+  } catch (e) {
+    return new Response(e instanceof ForbiddenError ? e.message : "Forbidden", { status: 403 });
+  }
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
+  const supabase = await createClient();
+  const { data: p } = await supabase.from("admin_players").select("*").eq("id", id).maybeSingle();
+  if (!p) return new Response("Not found", { status: 404 });
+
+  const doc = brandedPdf(`Player profile: ${p.registration_id}`, `KPL 2027, generated for the organising committee`, "portrait");
+  const W = doc.internal.pageSize.getWidth();
+
+  // Photo, read with the administrator's own storage permissions.
+  let textX = 12;
+  if (p.photo_path) {
+    const { data: blob } = await supabase.storage.from("player-photos").download(p.photo_path);
+    if (blob) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const fmt = blob.type.includes("png") ? "PNG" : blob.type.includes("webp") ? "WEBP" : "JPEG";
+      try {
+        doc.addImage(bytes, fmt, 12, 34, 36, 45);
+        textX = 54;
+      } catch {
+        /* unsupported image: skip */
+      }
+    }
+  }
+  doc.setTextColor(20, 24, 40);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(20);
+  doc.text(p.full_name, textX, 42);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(90, 100, 125);
+  doc.text(`${label(p.playing_role)}  |  ${label(p.status)}  |  Age ${p.age}`, textX, 49);
+  if (p.team_name) doc.text(`Squad: ${p.team_name}${p.team_price ? ` for ${Number(p.team_price).toLocaleString("en-IN")}` : ""}`, textX, 55);
+
+  const sections: [string, [string, unknown][]][] = [
+    ["Personal", [
+      ["Registration ID", p.registration_id], ["Date of birth", p.date_of_birth], ["Gender", label(p.gender)],
+      ["Mobile", p.mobile], ["WhatsApp", p.whatsapp], ["Email", p.email], ["City", p.city], ["Address", p.address],
+    ]],
+    ["Cricket", [
+      ["Playing role", label(p.playing_role)], ["Batting", label(p.batting_style)], ["Bowling", label(p.bowling_style)],
+      ["Skill level", label(p.skill_level)], ["Experience", p.experience_years !== null ? `${p.experience_years} years` : null],
+      ["Preferred position", p.preferred_position], ["About", p.experience_summary],
+      ["Previous tournaments", p.previous_tournaments], ["Achievements", p.achievements],
+    ]],
+    ["Registration", [
+      ["Status", label(p.status)], ["Status note", p.status_reason], ["Auction eligible", p.auction_eligible ? "Yes" : "No"],
+      ["Auction status", label(p.auction_status)], ["Category", p.category_name], ["Source", label(p.source)],
+      ["Registered", new Date(p.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })],
+    ]],
+  ];
+  let y = 88;
+  for (const [title, rows] of sections) {
+    if (y > 260) { doc.addPage(); y = 20; }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(160, 116, 27);
+    doc.text(title, 12, y);
+    y += 6;
+    doc.setFontSize(9.5);
+    for (const [k, v] of rows) {
+      if (v === null || v === undefined || v === "" || v === "—") continue;
+      const lines = doc.splitTextToSize(String(v), W - 70);
+      if (y + lines.length * 4.6 > 280) { doc.addPage(); y = 20; }
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(100, 110, 135);
+      doc.text(k, 12, y);
+      doc.setTextColor(20, 24, 40);
+      doc.text(lines, 56, y);
+      y += lines.length * 4.6 + 1.6;
+    }
+    y += 4;
+  }
+  await auditAs(ctx.userId, "player.profile_export", "player", p.id, { registration_id: p.registration_id });
+  return fileResponse(finishPdf(doc), `${p.registration_id}-profile.pdf`, "pdf");
+}
