@@ -57,6 +57,7 @@ Players can submit the registration form once a Super Admin uploads the committe
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` / `npm run typecheck` | ESLint and TypeScript checks |
 | `npm run test:db` | Database tests: RLS, permissions, registration rules, and the auction engine under concurrent bids |
+| `npm run test:unit` | Quick tests of the UPI QR reading, and when the "Pay with a UPI app" button is offered |
 | `npm run db:setup-sql` | Rebuild `supabase/setup.sql`, the single-paste database setup, after adding a migration. `test:db` fails if you forget |
 | `npm run test:e2e` | Browser tests with Playwright |
 | `npm run admin:create` | Create or promote a Super Admin. This is the only way to create the first administrator. |
