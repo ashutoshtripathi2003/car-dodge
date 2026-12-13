@@ -4,8 +4,10 @@
  *
  * UPI apps decline payments to personal UPI IDs that a website opens with the
  * amount filled in, so the link is only offered for a business QR: one that
- * carries a merchant category code (`mc`) other than 0000, or a Paytm for
- * Business QR. A personal QR has no `mc`, or `mc=0000`.
+ * carries a merchant category code (`mc`) other than 0000. A personal QR has
+ * no `mc`, or `mc=0000`. Small-merchant QR codes (Paytm for Business, for
+ * example "paytm.s1ab2cd@pty") carry no `mc` either, and UPI apps decline
+ * website links to them too ("UPI ID not valid"), so they get no link.
  */
 
 export interface UpiQr {
@@ -18,12 +20,6 @@ export interface UpiQr {
 
 const UPI_ID = /^[A-Za-z0-9._-]{2,200}@[A-Za-z][A-Za-z0-9.-]{1,63}$/;
 
-/**
- * Paytm for Business QR codes carry no merchant code: the business shows in
- * the UPI ID itself ("paytm.s1ab2cd@pty", or "paytmqr…@paytm" on older ones).
- * Paytm's personal UPI IDs use other handles (@ptyes, @ptaxis, @pthdfc, @ptsbi).
- */
-const PAYTM_BUSINESS = [/^paytm\.[a-z0-9]+@pty$/i, /^paytmqr[a-z0-9]+@paytm$/i];
 
 /** "upi://pay?pa=name@bank&pn=Payee&mc=5411" -> details. Anything else -> null. */
 export function parseUpiQr(text: string): UpiQr | null {
@@ -34,8 +30,7 @@ export function parseUpiQr(text: string): UpiQr | null {
   if (!upiId || !UPI_ID.test(upiId)) return null;
   const payee = params.get("pn")?.trim().slice(0, 60) || null;
   const mc = params.get("mc")?.trim() ?? "";
-  const merchantCode = /^\d{4}$/.test(mc) && mc !== "0000";
-  return { upiId, payee, business: merchantCode || PAYTM_BUSINESS.some((r) => r.test(upiId)), params };
+  return { upiId, payee, business: /^\d{4}$/.test(mc) && mc !== "0000", params };
 }
 
 /**
