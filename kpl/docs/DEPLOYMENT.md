@@ -82,6 +82,10 @@ The repository has a `netlify.toml` that tells Netlify the app is in the `kpl` f
 
 **Vercel instead.** Import the repository, set **Root Directory** to `kpl`, and add the same four variables (mark the service-role key **Sensitive**). Vercel's free Hobby plan is for non-commercial use only.
 
+**A backup for auction day.** Set up a standby copy on Vercel and the laptop backup a week before the auction, as described in [BACKUP-PLAN.md](BACKUP-PLAN.md), with the auction-day checklist.
+
+**Pushes that change only documentation are not built** (the `ignore` rule in `netlify.toml`), so they use no Netlify credits.
+
 ## File storage on Cloudflare R2 (optional)
 
 Out of the box, player photos, documents and website media are kept in Supabase Storage (1 GB on the free plan). Cloudflare R2 gives 10 GB free with no charge for downloads, so the gallery, logos and the auction big screen never eat into a quota. The site works the same either way. Set it up when you like: files uploaded before the switch stay in Supabase and keep working.

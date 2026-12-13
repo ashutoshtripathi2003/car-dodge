@@ -89,7 +89,7 @@ export function StatementMatcher({ fee }: { fee: number }) {
         <Button variant="outline" loading={reading} onClick={() => input.current?.click()}>
           {!reading && <FileSpreadsheet className="size-4" aria-hidden />} Upload bank statement
         </Button>
-        <span className="text-xs text-steel">.xlsx or .csv, up to 5 MB. The file is read and discarded; it is not stored.</span>
+        <span className="text-xs text-steel">.xlsx or .csv, up to 4 MB. The file is read and discarded; it is not stored.</span>
         <input ref={input} type="file" accept=".xlsx,.csv,text/csv" className="hidden" tabIndex={-1} onChange={(e) => read(e.target.files?.[0])} />
       </div>
 

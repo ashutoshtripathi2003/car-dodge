@@ -83,7 +83,7 @@ export function ImportWizard<T>({
         <FileSpreadsheet className="size-10 text-gold" aria-hidden />
         <div>
           <p className="font-semibold">Upload an Excel (.xlsx) or CSV file</p>
-          <p className="mt-1 text-sm text-steel">The first row must contain column headings. Up to 2,000 rows and 5 MB.</p>
+          <p className="mt-1 text-sm text-steel">The first row must contain column headings. Up to 2,000 rows and 4 MB.</p>
         </div>
         <Button loading={busy} onClick={() => input.current?.click()}>Choose file</Button>
         <input ref={input} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" tabIndex={-1} onChange={(e) => upload(e.target.files?.[0])} />

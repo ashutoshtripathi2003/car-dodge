@@ -7,7 +7,7 @@ The official platform for KPL 2027, the Krishnadham Premier League. It has four 
 - **Admin console.** A private, role-based console: player database, imports and exports, teams, content, settings, administrators and the audit log.
 - **Live auction.** A server-authoritative bidding engine, an operator control room, a projector display and auction reports. Auctions run in the KPL category draw format (chits drawn at random per category, a garage for unsold players, and the last player going to the last team at the category's average price) or as a simple queue.
 
-Built with Next.js (App Router), React, TypeScript, Tailwind CSS, Framer Motion, Supabase (Postgres, Auth, Storage, Realtime) and Recharts, with optional Cloudflare R2 for files (see docs/DEPLOYMENT.md). It deploys to Netlify (settings in `netlify.toml` at the repository root) or Vercel.
+Built with Next.js (App Router), React, TypeScript, Tailwind CSS, Framer Motion, Supabase (Postgres, Auth, Storage, Realtime) and Recharts, with optional Cloudflare R2 for files (see docs/DEPLOYMENT.md). It deploys to Netlify (settings in `netlify.toml` at the repository root) or Vercel. For auction day, see [docs/BACKUP-PLAN.md](docs/BACKUP-PLAN.md): a Vercel standby and running the site from a laptop.
 
 - Architecture and security model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Going live: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), or [docs/BROWSER-SETUP.md](docs/BROWSER-SETUP.md) to have Claude in Chrome do it with you
