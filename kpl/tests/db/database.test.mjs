@@ -163,6 +163,13 @@ describe('registration', () => {
     // Same name in another flat is a different person.
     await asService((c) => rpc(c, 'submit_registration', [playerPayload({ full_name: p.full_name })]));
   });
+  test('the admin dashboard loads when a player gave no role, and takes a 5XL jersey', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ playing_role: null, tshirt_size: '5XL' })]));
+    const row = await asSuper((c) => c.query('select playing_role, tshirt_size from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.deepEqual(row, { playing_role: null, tshirt_size: '5XL' });
+    const stats = await asSuper((c) => c.query('select public.admin_dashboard_stats() as s').then((x) => x.rows[0].s));
+    assert.ok(stats.roles.not_given >= 1);
+  });
   test('stores normalised flat and jersey names with a pending payment of the configured fee', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ flat_number: 'b  204', jersey_name: 'k. rahul', payment_utr: '4321 5678 9012' })]));
     const row = await asSuper((c) => c.query('select flat_number, jersey_name, payment_status, payment_amount, payment_utr from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));

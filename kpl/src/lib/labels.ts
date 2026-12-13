@@ -15,7 +15,7 @@ export const RESULT_TYPES = ["normal", "tie", "no_result"] as const;
 export const ANNOUNCEMENT_CATEGORIES = ["general", "registration", "auction", "match_day", "notice"] as const;
 export const SPONSOR_TIERS = ["title", "powered_by", "associate", "partner"] as const;
 export const DOCUMENT_TYPES = ["certificate", "identity", "other"] as const;
-export const TSHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+export const TSHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL"] as const;
 export const PAYMENT_STATUSES = ["pending", "verified", "rejected", "offline"] as const;
 export const ADMIN_ROLES = ["super_admin", "auction_admin", "registration_admin", "content_admin"] as const;
 

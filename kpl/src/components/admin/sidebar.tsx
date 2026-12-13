@@ -7,7 +7,7 @@ import {
   CalendarDays, ChartColumn, FileText, Gauge, Gavel, Image as ImageIcon, Inbox, KeyRound, LogOut, Megaphone, Menu,
   ScrollText, Settings, Shield, Star, Upload, UserPlus, Users, X, ShieldCheck, ExternalLink,
 } from "lucide-react";
-import { KplCrest } from "@/components/brand/logo";
+import { BrandMark } from "@/components/brand/logo";
 import { cn } from "@/components/ui/cn";
 import { signOut } from "@/app/admin/actions";
 import type { NavGroup } from "./nav";
@@ -18,7 +18,7 @@ const ICONS = {
   settings: Settings, key: KeyRound, scroll: ScrollText,
 } as const;
 
-export function AdminSidebar({ nav, name, roleLabel }: { nav: NavGroup[]; name: string; roleLabel: string }) {
+export function AdminSidebar({ nav, name, roleLabel, logoUrl }: { nav: NavGroup[]; name: string; roleLabel: string; logoUrl: string | null }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const all = nav.flatMap((g) => g.items.map((i) => i.href));
@@ -28,7 +28,7 @@ export function AdminSidebar({ nav, name, roleLabel }: { nav: NavGroup[]; name: 
   const body = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-5 py-5">
-        <KplCrest className="size-9" />
+        <BrandMark logoUrl={logoUrl} className="h-14 max-w-16 shrink-0" />
         <div className="leading-tight">
           <p className="font-display text-xl font-bold">KPL Control Centre</p>
           <p className="text-xs text-steel">Season 2027</p>
@@ -88,7 +88,7 @@ export function AdminSidebar({ nav, name, roleLabel }: { nav: NavGroup[]; name: 
     <>
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-ink/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
-          <KplCrest className="size-7" />
+          <BrandMark logoUrl={logoUrl} className="h-8 max-w-12 shrink-0" />
           <span className="font-display text-lg font-bold">KPL Control Centre</span>
         </div>
         <button onClick={() => setOpen(true)} className="rounded-lg p-2 hover:bg-white/5" aria-label="Open menu">
