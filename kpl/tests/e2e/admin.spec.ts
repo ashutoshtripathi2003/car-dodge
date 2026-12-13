@@ -44,7 +44,7 @@ test("sign-ins are recorded in the audit log", async ({ page }) => {
 test("payments are matched from a bank statement, then the player can be approved", async ({ page, context }) => {
   const name = `Paying Player ${runTag()}`;
   const ref = utr();
-  const regId = await registerPlayer(await context.newPage(), { name, flat: flat(), utr: ref });
+  await registerPlayer(await context.newPage(), { name, flat: flat(), utr: ref });
 
   await signIn(page);
   await page.goto("/admin/players/payments");
@@ -65,7 +65,7 @@ test("payments are matched from a bank statement, then the player can be approve
   expect(await nextToast(page)).toMatch(/verified/i);
 
   // Approval is now allowed.
-  await page.goto(`/admin/players?q=${regId}`);
+  await page.goto(`/admin/players?q=${encodeURIComponent(name)}`);
   await page.getByRole("link", { name }).click();
   await expect(page.getByText("Payment verified").first()).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();

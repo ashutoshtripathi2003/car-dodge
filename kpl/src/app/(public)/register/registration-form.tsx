@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Download, FileText, ImageDown, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, FileText, ImageDown, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
 import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { downloadAcknowledgement } from "@/lib/ack-pdf";
 import { shrinkImage } from "@/lib/shrink-image";
 import { putToSignedUrl } from "@/lib/upload-client";
 import { readUpiQrFromUrl, upiPayLink } from "@/lib/upi-qr";
@@ -141,7 +140,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
     setDone(res.data!);
   }
 
-  if (done) return <Confirmation done={done} details={d} setup={setup} />;
+  if (done) return <Confirmation details={d} setup={setup} />;
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-12">
@@ -246,7 +245,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
             description={
               <>
-                Read the <Link className="text-gold-light underline underline-offset-2" href="/about/rules" target="_blank">tournament rules</Link>.
+                Read the <Link className="text-gold-light underline underline-offset-2" href="/rules" target="_blank">tournament rules</Link>.
                 Your flat number, payment details and photo are kept private.
               </>
             }
@@ -579,48 +578,23 @@ function UploadBox({
   );
 }
 
-function Confirmation({
-  done, details, setup,
-}: {
-  done: { registration_id: string; submitted_at: string };
-  details: Details;
-  setup: RegistrationSetup;
-}) {
+function Confirmation({ details, setup }: { details: Details; setup: RegistrationSetup }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "start" });
     ref.current?.focus();
   }, []);
-  const ack = useMemo(
-    () => ({
-      registration_id: done.registration_id,
-      submitted_at: done.submitted_at,
-      full_name: details.full_name.trim().replace(/\s+/g, " "),
-      flat_number: details.flat_number.trim().toUpperCase(),
-      jersey_name: details.jersey_name.trim().toUpperCase(),
-      tshirt_size: details.tshirt_size,
-      payment: `Rs ${setup.fee}, UPI reference ${details.payment_utr.replace(/\D/g, "")}`,
-      payment_status: "pending",
-      tournament: setup.tournament,
-    }),
-    [done, details, setup],
-  );
   return (
     <div ref={ref} tabIndex={-1} className="mx-auto max-w-2xl scroll-mt-32 text-center outline-none" role="status">
       <CheckCircle2 className="mx-auto size-14 text-success" aria-hidden />
       <h2 className="mt-5 font-display text-5xl font-extrabold">Registration received</h2>
-      <p className="mt-3 text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. Your Registration ID is</p>
-      <p className="mt-4 font-display text-7xl font-black tracking-wide text-metal tabular sm:text-8xl">{done.registration_id}</p>
+      <p className="mt-3 text-lg text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. You are registered for {setup.tournament}.</p>
       <p className="mx-auto mt-6 max-w-lg text-sm text-steel">
-        The committee will check your payment with the bank and then review your registration. Save this ID: with your flat number it lets you check your status at any time.
+        The committee will check your ₹{setup.fee.toLocaleString("en-IN")} payment and confirm your place in the player auction. Nothing more to do for now.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <Button size="lg" onClick={() => downloadAcknowledgement(ack)}>
-          <Download className="size-4" aria-hidden /> Download acknowledgement
-        </Button>
-        <Link href="/register/status" className={buttonClass("outline", "lg")}>
-          Check registration status
-        </Link>
+        <Link href="/important-dates" className={buttonClass("gold", "lg")}>Important dates</Link>
+        <Link href="/" className={buttonClass("outline", "lg")}>Back to home</Link>
       </div>
     </div>
   );

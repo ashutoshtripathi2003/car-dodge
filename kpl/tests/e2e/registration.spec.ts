@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { choose, flat, PNG, runTag, utr } from "./helpers";
 
-test("a player registers with a UPI reference, downloads the acknowledgement and checks status", async ({ page, context }) => {
+test("a player registers with a UPI reference", async ({ page }) => {
   const name = `Test Player ${runTag()}`;
   const myFlat = flat();
   const ref = utr();
@@ -37,22 +37,9 @@ test("a player registers with a UPI reference, downloads the acknowledgement and
   await page.fill("#reg-payment_utr", `${ref.slice(0, 4)} ${ref.slice(4, 8)} ${ref.slice(8)}`);
   await page.getByRole("button", { name: /Submit registration/ }).click();
   await expect(page.getByText("Registration received")).toBeVisible({ timeout: 30_000 });
-  const regId = (await page.locator("p.text-metal").first().textContent())!.trim();
-  expect(regId).toMatch(/^[A-Z0-9]+-\d{4,}$/);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download acknowledgement/ }).click()]);
-  expect(download.suggestedFilename()).toContain(regId);
-
-  // Status needs the ID and the flat number together, and shows the payment is being checked.
-  const status = await context.newPage();
-  await status.goto("/register/status");
-  await status.fill("#registration_id", regId.toLowerCase());
-  await status.fill("#flat_number", myFlat);
-  await status.getByRole("button", { name: "Check status" }).click();
-  await expect(status.getByText(name)).toBeVisible();
-  await expect(status.getByText(/payment/i).first()).toBeVisible();
-  await status.fill("#flat_number", "Z-0");
-  await status.getByRole("button", { name: "Check status" }).click();
-  await expect(status.getByText(/couldn't find/i)).toBeVisible();
+  // Players are not shown a registration ID or sent to a status page.
+  await expect(page.getByText(/registration id/i)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Important dates" }).first()).toBeVisible();
 
   // The same UPI reference cannot be used twice.
   await page.goto("/register");

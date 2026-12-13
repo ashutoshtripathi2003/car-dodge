@@ -61,7 +61,7 @@ export async function choose(page: Page, button: string, file: { name: string; m
   await chooser.setFiles(file);
 }
 
-/** Register a player through the public form and return their Registration ID. */
+/** Register a player through the public form. */
 export async function registerPlayer(page: Page, p: { name: string; flat: string; utr: string; size?: string }) {
   await page.goto("/register");
   await page.evaluate(() => sessionStorage.clear());
@@ -76,5 +76,4 @@ export async function registerPlayer(page: Page, p: { name: string; flat: string
   await page.check("#reg-consent");
   await page.getByRole("button", { name: /Submit registration/ }).click();
   await page.getByText("Registration received").waitFor({ timeout: 30_000 });
-  return (await page.locator("p.text-metal").first().textContent())!.trim();
 }

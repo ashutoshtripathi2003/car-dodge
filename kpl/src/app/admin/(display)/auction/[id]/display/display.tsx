@@ -137,7 +137,6 @@ function Spotlight({ state, seconds, sym, isRecord }: { state: RoomState; second
           {cur.category && <span className="rounded-md px-3 py-1 font-display text-[2.3vh] font-bold text-ink" style={{ background: cur.category.color }}>{cur.category.name}</span>}
           <span>Lot {lot.sequence}</span>
           {lot.round > 1 && <span className="text-ember">Round {lot.round}</span>}
-          <span className="font-mono text-steel">{player.registration_id}</span>
         </div>
         <motion.h1 key={lot.id} initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.1 }}
           className="mt-[1.2vh] font-display text-[10vh] font-black leading-[0.92] tracking-tight [text-wrap:balance]">{player.full_name}</motion.h1>
@@ -421,7 +420,7 @@ function BoardCard({ lot, color, sym }: { lot: BoardLot; color: string; sym: str
       <div className="h-[0.6vh]" style={{ background: color }} />
       <div className="px-[1vw] py-[1.2vh]">
         <p className="truncate font-display text-[2.8vh] font-bold leading-tight">{lot.player.full_name}</p>
-        <p className="truncate text-[1.8vh] text-steel">{lot.player.playing_role ? label(lot.player.playing_role) : lot.player.registration_id}</p>
+        <p className="truncate text-[1.8vh] text-steel">{lot.player.playing_role ? label(lot.player.playing_role) : "Player"}</p>
       </div>
     </div>
   );

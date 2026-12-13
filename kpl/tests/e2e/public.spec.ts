@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-const PAGES = ["/", "/about", "/about/rules", "/about/faq", "/register", "/register/status", "/auction", "/teams", "/fixtures", "/results", "/news", "/gallery", "/contact"];
+const PAGES = ["/", "/rules", "/important-dates", "/register", "/auction", "/teams", "/gallery"];
+const REMOVED = ["/about", "/about/faq", "/about/eligibility", "/register/status", "/fixtures", "/results", "/news", "/contact"];
 
 test("public pages load without errors", async ({ page }) => {
   const errors: string[] = [];
@@ -19,9 +20,22 @@ test("home page shows the hero and countdown", async ({ page }) => {
   await expect(page.getByRole("link", { name: /register/i }).first()).toBeVisible();
 });
 
-test("unknown pages return 404", async ({ page }) => {
-  const res = await page.goto("/no-such-page");
-  expect(res?.status()).toBe(404);
+test("unknown and removed pages return 404", async ({ page }) => {
+  for (const path of ["/no-such-page", ...REMOVED]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(404);
+  }
+});
+
+test("the menu shows only the kept pages", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Rules", "Important dates", "Teams", "Auction", "Gallery"]) {
+    await expect(nav.getByRole("link", { name, exact: true }).first()).toBeAttached();
+  }
+  for (const name of [/news/i, /fixtures/i, /results/i, /contact/i, /faq/i, /eligibility/i, /status/i]) {
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  }
 });
 
 test("admin areas are private", async ({ page, request }) => {

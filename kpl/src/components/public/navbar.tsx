@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { ABOUT_LINKS, NAV_LINKS } from "./nav-links";
+import { NAV_LINKS } from "./nav-links";
 
 export function Navbar({ logoUrl, registrationOpen }: { logoUrl: string | null; registrationOpen: boolean }) {
   const pathname = usePathname();
@@ -44,26 +44,7 @@ export function Navbar({ logoUrl, registrationOpen }: { logoUrl: string | null; 
           <Logo logoUrl={logoUrl} />
         </Link>
 
-        <ul className="hidden items-center gap-1 lg:flex">
-          <li className="group relative">
-            <Link
-              href="/about"
-              className={cn("flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-mist hover:text-paper", active("/about") && "text-gold-light")}
-            >
-              About KPL <ChevronDown className="size-3.5 transition group-hover:rotate-180" aria-hidden />
-            </Link>
-            <div className="invisible absolute left-0 top-full w-60 translate-y-1 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
-              <ul className="rounded-xl border border-line bg-night/95 p-2 shadow-2xl backdrop-blur">
-                {ABOUT_LINKS.map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className="block rounded-md px-3 py-2 text-sm text-mist hover:bg-white/5 hover:text-paper">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </li>
+        <ul className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((l) => (
             <li key={l.href}>
               <Link
@@ -84,7 +65,7 @@ export function Navbar({ logoUrl, registrationOpen }: { logoUrl: string | null; 
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="rounded-md p-2 text-paper lg:hidden"
+            className="rounded-md p-2 text-paper md:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -94,7 +75,7 @@ export function Navbar({ logoUrl, registrationOpen }: { logoUrl: string | null; 
         </div>
       </nav>
 
-      <div id="mobile-menu" hidden={!open} className="h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-ink px-4 pb-10 pt-4 lg:hidden">
+      <div id="mobile-menu" hidden={!open} className="h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-ink px-4 pb-10 pt-4 md:hidden">
         <ul className="flex flex-col">
           <li>
             <Link href="/" className="block border-b border-line/60 py-3.5 font-display text-3xl font-bold">
@@ -109,22 +90,9 @@ export function Navbar({ logoUrl, registrationOpen }: { logoUrl: string | null; 
             </li>
           ))}
         </ul>
-        <p className="mt-6 text-sm font-semibold text-steel">About the tournament</p>
-        <ul className="mt-2 grid grid-cols-2 gap-x-4">
-          {ABOUT_LINKS.map((l) => (
-            <li key={l.href}>
-              <Link href={l.href} className="block py-2 text-mist">
-                {l.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
         <div className="mt-8 grid gap-3">
           <Link href="/register" className={buttonClass("gold", "lg")}>
             Register for KPL 2027
-          </Link>
-          <Link href="/register/status" className={buttonClass("outline", "lg")}>
-            Check registration status
           </Link>
         </div>
       </div>
