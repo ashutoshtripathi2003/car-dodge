@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { getBrowserClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/errors";
 import type { RoomState } from "@/app/admin/(console)/auction/actions";
+import { signPlayerPhotos } from "@/app/admin/(console)/upload-actions";
 
 const POLL_MS = 2000;
 
@@ -89,15 +90,21 @@ export function useCountdown(state: RoomState | null, serverNow: () => number) {
 }
 
 const photoCache = new Map<string, Promise<string | null>>();
-/** Short-lived signed URL for a private player photo (RLS checks view_players). */
+/**
+ * Short-lived signed URL for a private player photo. Photos in Supabase
+ * Storage are signed with the administrator's session (RLS checks
+ * view_players); photos in R2 by the server, after the same check.
+ */
 export function usePlayerPhoto(path: string | null | undefined) {
   const [url, setUrl] = useState<{ path: string; url: string | null } | null>(null);
   useEffect(() => {
     if (!path) return;
     let live = true;
     if (!photoCache.has(path)) {
-      photoCache.set(path, getBrowserClient().storage.from("player-photos").createSignedUrl(path, 3600)
-        .then((r: { data: { signedUrl: string } | null }) => r.data?.signedUrl ?? null).catch(() => null));
+      photoCache.set(path, path.startsWith("r2:")
+        ? signPlayerPhotos([path]).then((r) => (r.ok ? (r.data?.[path] ?? null) : null)).catch(() => null)
+        : getBrowserClient().storage.from("player-photos").createSignedUrl(path, 3600)
+          .then((r: { data: { signedUrl: string } | null }) => r.data?.signedUrl ?? null).catch(() => null));
     }
     photoCache.get(path)!.then((u) => live && setUrl({ path, url: u }));
     return () => { live = false; };

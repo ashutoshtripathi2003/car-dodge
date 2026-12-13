@@ -3,8 +3,9 @@
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { teamSchema } from "@/lib/validation";
+import { mediaPathPattern } from "@/lib/file-paths";
 
-const mediaPath = (folder: string) => z.string().regex(new RegExp(`^${folder}/[0-9a-f-]{36}\\.(jpg|png|webp)$`)).nullable().optional();
+const mediaPath = (folder: string) => z.string().regex(mediaPathPattern(folder, "jpg|png|webp")).nullable().optional();
 const REVALIDATE = ["/admin/teams", "/teams", "/"];
 
 function split(input: unknown) {

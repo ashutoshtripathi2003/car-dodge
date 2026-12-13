@@ -13,6 +13,7 @@ import { label } from "@/lib/labels";
 import { describeAction } from "@/lib/audit-labels";
 import type { Player } from "@/lib/types";
 import { PlayerControls, PlayerEditor, NotesPanel, DocumentList, PaymentPanel } from "./client";
+import { signPaths } from "@/lib/storage";
 
 export const metadata: Metadata = { title: "Player" };
 
@@ -37,12 +38,8 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
     can(ctx, "view_audit")
       ? supabase.from("audit_logs").select("id, action, actor_email, created_at").eq("entity_id", id).order("created_at", { ascending: false }).limit(20)
       : Promise.resolve({ data: null }),
-    (async () => {
-      const paths = [p.photo_path].filter(Boolean) as string[];
-      if (!paths.length) return {} as Record<string, string>;
-      const { data: signed } = await supabase.storage.from("player-photos").createSignedUrls(paths, 900);
-      return Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
-    })(),
+    // Signed after the view_players check above; Supabase files with the administrator's own session.
+    signPaths("player-photos", [p.photo_path], 900, supabase),
     getSiteSettings(),
   ]);
 

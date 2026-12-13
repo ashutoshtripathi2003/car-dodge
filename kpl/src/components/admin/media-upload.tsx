@@ -7,24 +7,41 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { publicStorageUrl } from "@/lib/env";
+import { shrinkImage } from "@/lib/shrink-image";
+import { putToSignedUrl } from "@/lib/upload-client";
+import type { MediaFolder } from "@/lib/file-paths";
+import { prepareMediaUpload } from "@/app/admin/(console)/upload-actions";
 
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4" };
-
-/** Upload to the public website media bucket (storage policies limit this to staff). */
-export async function uploadPublicMedia(folder: string, file: File, accept = ["image/jpeg", "image/png", "image/webp"]) {
-  if (!accept.includes(file.type)) throw new Error("This file type isn't supported here.");
-  const max = file.type === "video/mp4" ? 50 : 8;
-  if (file.size > max * 1024 * 1024) throw new Error(`Choose a file smaller than ${max} MB.`);
-  const path = `${folder}/${crypto.randomUUID()}.${EXT[file.type]}`;
-  const { error } = await getBrowserClient().storage.from("public-media").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
-  if (error) throw new Error("Upload failed. Check your permissions and try again.");
-  return path;
+/**
+ * Upload public website media: to Cloudflare R2 when it is set up, otherwise
+ * to Supabase Storage. The server checks the administrator's permission
+ * before it hands out the upload address.
+ *
+ * Photos are shrunk in the browser first (gallery and news photos, and any
+ * JPEG). PNG and WebP logos keep their transparency and are sent as they are.
+ */
+export async function uploadPublicMedia(folder: MediaFolder, original: File, accept = ["image/jpeg", "image/png", "image/webp"]) {
+  if (!accept.includes(original.type)) throw new Error("This file type isn't supported here.");
+  const max = original.type === "video/mp4" ? 50 : 8;
+  if (original.size > max * 1024 * 1024) throw new Error(`Choose a file smaller than ${max} MB.`);
+  const photo = original.type === "image/jpeg" || folder === "gallery" || folder === "news";
+  const file = photo ? await shrinkImage(original, { maxSide: 2000 }) : original;
+  const target = await prepareMediaUpload(folder, { mime_type: file.type, size_bytes: file.size });
+  if (!target.ok) throw new Error(target.error);
+  const t = target.data!;
+  if (t.kind === "r2") {
+    await putToSignedUrl(t.url, file);
+  } else {
+    const { error } = await getBrowserClient().storage.from("public-media").upload(t.path, file, { contentType: file.type, cacheControl: "31536000" });
+    if (error) throw new Error("Upload failed. Check your permissions and try again.");
+  }
+  return t.path;
 }
 
 export function MediaUpload({
   folder, value, onChange, label = "Upload image", aspect = "square", hint,
 }: {
-  folder: string;
+  folder: MediaFolder;
   value: string | null;
   onChange: (path: string | null) => void;
   label?: string;

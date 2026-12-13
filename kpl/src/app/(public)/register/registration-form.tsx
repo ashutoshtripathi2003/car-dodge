@@ -10,6 +10,7 @@ import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { downloadAcknowledgement } from "@/lib/ack-pdf";
 import { shrinkImage } from "@/lib/shrink-image";
+import { putToSignedUrl } from "@/lib/upload-client";
 import { readUpiQrFromUrl, upiPayLink } from "@/lib/upi-qr";
 import { TSHIRT_SIZES } from "@/lib/labels";
 import { registrationSchema, UPLOAD_RULES } from "@/lib/validation";
@@ -466,9 +467,13 @@ async function uploadFile(token: string, kind: "photo" | "payment_proof", file: 
   file = await shrinkImage(file, { maxSide: kind === "photo" ? 1600 : 2000 });
   const signed = await requestUploadUrl({ submission_token: token, kind, mime_type: file.type, size_bytes: file.size });
   if (!signed.ok) throw new Error(signed.error);
-  const { bucket, path, token: uploadToken } = signed.data!;
-  const { error } = await getBrowserClient().storage.from(bucket).uploadToSignedUrl(path, uploadToken, file, { contentType: file.type });
-  if (error) throw new Error("The upload did not finish. Check your connection and try again.");
+  const { bucket, path, token: uploadToken, url } = signed.data!;
+  if (url) {
+    await putToSignedUrl(url, file);
+  } else {
+    const { error } = await getBrowserClient().storage.from(bucket).uploadToSignedUrl(path, uploadToken!, file, { contentType: file.type });
+    if (error) throw new Error("The upload did not finish. Check your connection and try again.");
+  }
   return { path, file_name: file.name.slice(0, 200), mime_type: file.type, size_bytes: file.size };
 }
 

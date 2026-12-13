@@ -4,9 +4,10 @@ import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { auctionSettingsSchema, siteRegistrationSchema } from "@/lib/validation";
 import { istLocalToIso } from "@/lib/format";
+import { mediaPathPattern } from "@/lib/file-paths";
 
 const opt = (max: number) => z.preprocess((v) => (typeof v === "string" && !v.trim() ? null : v), z.string().trim().max(max).nullable());
-const mediaPath = z.string().regex(/^site\/[0-9a-f-]{36}\.(jpg|png|webp)$/).nullable();
+const mediaPath = z.string().regex(mediaPathPattern("site", "jpg|png|webp")).nullable();
 const dateTime = z.preprocess((v) => (v ? istLocalToIso(String(v)) : null), z.string().nullable());
 
 const websiteSchema = z.object({

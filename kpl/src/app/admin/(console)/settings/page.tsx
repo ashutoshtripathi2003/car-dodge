@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader, Panel, PanelHeader } from "@/components/ui/misc";
 import { isoToIstLocal } from "@/lib/format";
 import { WebsiteForm, RulesForm, AuctionRulesForm, SecurityForm } from "./forms";
+import { StoragePanel } from "./storage-panel";
+import { r2Summary } from "@/lib/r2";
+import { SITE_URL } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -48,6 +51,10 @@ export default async function SettingsPage() {
                 lot_timer_seconds: String(a.lot_timer_seconds), bid_timer_seconds: String(a.bid_timer_seconds), block_bids_after_timer: a.block_bids_after_timer,
                 allow_jump_bids: a.allow_jump_bids, reserve_per_open_slot: String(a.reserve_per_open_slot),
               }} /></div>
+            </Panel>
+            <Panel>
+              <PanelHeader title="File storage" description="Where player photos, documents and website media are saved." />
+              <StoragePanel summary={r2Summary()} origin={SITE_URL} />
             </Panel>
             <Panel>
               <PanelHeader title="Administrator security" />

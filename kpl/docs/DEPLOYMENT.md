@@ -76,11 +76,55 @@ The repository has a `netlify.toml` that tells Netlify the app is in the `kpl` f
 
 4. Deploy. The first build takes a few minutes. Netlify gives you an address like `https://kpl2027.netlify.app`; you can rename it under **Site configuration → Change site name**, or add your own domain under **Domain management**. Then put the final address in `NEXT_PUBLIC_SITE_URL` and in Supabase → Authentication → URL Configuration → Site URL, and redeploy.
 
-**Netlify free plan.** The free plan has 300 credits a month and the site pauses if they run out. Publishing a new version of the code uses 15 credits, but everyday work (players, payments, news, teams, settings and the auction) happens in the admin console and needs no publishing. Player photos load from Supabase, not Netlify. Check **Usage** in Netlify the week before the auction.
+**Netlify free plan.** The free plan has 300 credits a month and the site pauses if they run out. Publishing a new version of the code uses 15 credits, but everyday work (players, payments, news, teams, settings and the auction) happens in the admin console and needs no publishing. Player photos load from Supabase (or Cloudflare R2), not Netlify. Check **Usage** in Netlify the week before the auction.
 
 **If the build stops on "secrets scanning".** The three `NEXT_PUBLIC_` values are public by design and `netlify.toml` already tells the scanner to skip them. If the log names another variable, read which one: never skip `SUPABASE_SERVICE_ROLE_KEY`.
 
 **Vercel instead.** Import the repository, set **Root Directory** to `kpl`, and add the same four variables (mark the service-role key **Sensitive**). Vercel's free Hobby plan is for non-commercial use only.
+
+## File storage on Cloudflare R2 (optional)
+
+Out of the box, player photos, documents and website media are kept in Supabase Storage (1 GB on the free plan). Cloudflare R2 gives 10 GB free with no charge for downloads, so the gallery, logos and the auction big screen never eat into a quota. The site works the same either way. Set it up when you like: files uploaded before the switch stay in Supabase and keep working.
+
+How it stays private: player photos and documents go into a **private** bucket that nobody can open directly. The server checks the administrator's role and then hands out a link that expires (one minute for documents). Website media (logos, gallery, news pictures, the payment QR) go into a separate **public** bucket. Uploads go straight from the browser to R2 through a one-time upload address that fixes the file type and exact size, so a player cannot upload anything else. The R2 keys live only in Netlify's environment variables and are read only in server code.
+
+1. **Create the account.** Sign up at dash.cloudflare.com and open **R2 Object Storage**. Cloudflare may ask for a card or PayPal before it turns R2 on, even for the free allowance. Nothing is charged while you stay under 10 GB stored and the free number of operations.
+2. **Create two buckets** under **R2 → Create bucket**, location Automatic:
+   - `kpl-private` for player files. Leave public access off.
+   - `kpl-public` for website media.
+3. **Make the public bucket readable.** Open `kpl-public` → **Settings → Public access**. Either connect your own domain (for example `media.yourdomain.in`, recommended) under **Custom Domains**, or turn on the **r2.dev subdomain** and copy the address it shows, like `https://pub-1234abcd.r2.dev`. Cloudflare rate-limits r2.dev and recommends a custom domain for a live site; r2.dev is fine to start with. Never turn on public access for `kpl-private`.
+4. **Allow uploads from your site (CORS).** In **each** bucket open **Settings → CORS policy → Add CORS policy**, and paste this with your site address (add a second address, such as your Netlify one, if you use both):
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://kpl2027.netlify.app"],
+       "AllowedMethods": ["GET", "PUT", "HEAD"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+5. **Create an API token.** **R2 → Manage R2 API Tokens → Create API token** (an Account API token). Permission **Object Read & Write**, and under **Specify bucket(s)** choose only `kpl-private` and `kpl-public`. Create it. Cloudflare shows the **Access Key ID** and **Secret Access Key** once: copy each straight into Netlify in the next step. Never paste them into a chat, an email or a document. The **Account ID** is on the R2 overview page.
+6. **Add the variables in Netlify** (**Site configuration → Environment variables**):
+
+   | Variable | Value | Mark as secret |
+   | --- | --- | --- |
+   | `R2_ACCOUNT_ID` | Account ID from the R2 overview page | No |
+   | `R2_ACCESS_KEY_ID` | Access Key ID from step 5 | **Yes** |
+   | `R2_SECRET_ACCESS_KEY` | Secret Access Key from step 5 | **Yes** |
+   | `R2_PRIVATE_BUCKET` | `kpl-private` | No |
+   | `R2_PUBLIC_BUCKET` | `kpl-public` | No |
+   | `NEXT_PUBLIC_R2_PUBLIC_URL` | The address from step 3, without a slash at the end | No |
+
+   R2 is used only when all six are set. Never give the two keys a `NEXT_PUBLIC_` prefix.
+7. **Run the new SQL in Supabase.** Open `supabase/migrations/20261213000100_r2_storage.sql` on GitHub, choose **Raw**, copy everything, and run it in Supabase → SQL Editor. It lets the payment QR code be saved in R2. Running it twice does no harm.
+8. **Redeploy.** Netlify → **Deploys → Trigger deploy → Deploy site**. `NEXT_PUBLIC_R2_PUBLIC_URL` is built into the page code, so the new variables apply only after a deploy.
+9. **Test it.** Sign in as Super Admin and open **Settings → File storage**. It should say "New uploads are saved in Cloudflare R2". Choose **Test file storage**: it uploads a small file to each bucket, opens the public one from your browser, reads both back and deletes them. Each step that fails says what to fix (usually the CORS policy, the token's bucket list, or public access). If the panel lists missing variables, check their names and redeploy.
+10. **Upload the payment QR code again** in Settings, so it is served from R2 too. Other existing pictures can stay where they are.
+
+To go back to Supabase Storage, delete the six variables and redeploy. Files already uploaded to R2 stay in R2 and are not shown until the variables are put back, so move back only before the season starts.
 
 ## 5. Create the first Super Admin
 
