@@ -45,7 +45,9 @@ export async function requestUploadUrl(
   if (!registrationIsOpen(await getSiteSettings())) return { ok: false, error: "Registrations are closed." };
 
   const ip = await clientIp();
-  if (!(await rateLimit("reg-upload", ip, 40, 3600))) {
+  // Mobile networks put many phones behind one address, so the limits allow
+  // a crowd of players registering together while still stopping floods.
+  if (!(await rateLimit("reg-upload", ip, 150, 3600))) {
     return { ok: false, error: "Too many uploads from this connection. Wait an hour and try again." };
   }
 
@@ -94,8 +96,8 @@ export async function submitRegistration(
   const { submission_token: token, photo, payment_proof, ...details } = parsed.data;
 
   const ip = await clientIp();
-  if (!(await rateLimit("reg-submit", ip, 8, 3600))) {
-    return { ok: false, error: "Too many registrations from this connection. Wait an hour and try again." };
+  if (!(await rateLimit("reg-submit", ip, 40, 3600))) {
+    return { ok: false, error: "Too many registrations from this connection. Try again in an hour, or switch between mobile data and Wi-Fi." };
   }
 
   const photoRule = UPLOAD_RULES.photo;
@@ -156,7 +158,7 @@ export async function lookupStatus(
   if (!parsed.success) return { ok: false, error: "Check the highlighted details.", fieldErrors: fieldErrors(parsed.error) };
 
   const ip = await clientIp();
-  if (!(await rateLimit("reg-status", ip, 10, 900))) {
+  if (!(await rateLimit("reg-status", ip, 30, 900))) {
     return { ok: false, error: "Too many attempts. Wait 15 minutes and try again." };
   }
   const { data, error } = await createAdminClient().rpc("check_registration_status", {
