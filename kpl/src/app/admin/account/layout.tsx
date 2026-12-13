@@ -13,7 +13,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
           <Link href="/admin" className="flex items-center gap-3">
-            <BrandMark logoUrl={logoUrl} className="h-10 max-w-14" />
+            <BrandMark logoUrl={logoUrl} className="h-12 max-w-14" />
             <span className="font-display text-xl font-bold">KPL Control Centre</span>
           </Link>
         </div>

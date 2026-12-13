@@ -28,7 +28,7 @@ export function AdminSidebar({ nav, name, roleLabel, logoUrl }: { nav: NavGroup[
   const body = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-5 py-5">
-        <BrandMark logoUrl={logoUrl} className="h-11 max-w-14 shrink-0" />
+        <BrandMark logoUrl={logoUrl} className="h-14 max-w-16 shrink-0" />
         <div className="leading-tight">
           <p className="font-display text-xl font-bold">KPL Control Centre</p>
           <p className="text-xs text-steel">Season 2027</p>
