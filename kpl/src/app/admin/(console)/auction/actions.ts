@@ -3,6 +3,9 @@
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { istLocalToIso } from "@/lib/format";
+import { can } from "@/lib/auth";
+import { nameKey } from "@/lib/import-normalize";
+import { PLAYING_ROLES } from "@/lib/labels";
 
 const id = z.uuid();
 const money = z.coerce.number().int().min(0).max(1_000_000_000_000);
@@ -161,38 +164,99 @@ export async function updateLots(input: unknown) {
 }
 
 const importRow = z.object({
-  registration_id: z.string().regex(/^[A-Z0-9]{2,10}-\d{3,6}$/),
-  category: z.string().trim().max(40).nullable(),
-  base_price: z.number().int().min(0).nullable(),
-});
+  registration_id: z.string().regex(/^[A-Z0-9]{2,10}-\d{3,6}$/).nullable(),
+  full_name: z.string().trim().min(2).max(120).nullable(),
+  playing_role: z.enum(PLAYING_ROLES).nullable(),
+  category: z.string().trim().min(1).max(40).nullable(),
+  base_price: z.number().int().min(0).max(1_000_000_000_000).nullable(),
+}).refine((r) => r.registration_id || r.full_name, "Each row needs a registration ID or a name");
 export type PoolImportRow = z.infer<typeof importRow>;
 
+const importOptions = z.object({ createCategories: z.boolean(), registerMissing: z.boolean() });
+export type PoolImportOptions = z.infer<typeof importOptions>;
+
+const CATEGORY_COLOURS = ["#D4A537", "#FF6A13", "#4C8DFF", "#2FBF71", "#F0475C", "#A970FF", "#14B8A6", "#F472B6", "#EAB308", "#60A5FA", "#FB923C", "#94A3B8"];
+
 /**
- * Add players to the pool from a spreadsheet of registration IDs, with an
- * optional category and base price per row. Category names must already
- * exist; rows are grouped and passed to the pool RPC, which re-checks
- * eligibility for every player.
+ * Add players to the pool from a spreadsheet. A row finds its player by
+ * registration ID, or else by name. Categories can be created from the file,
+ * and players who are not registered yet can be added as approved,
+ * auction-eligible players (that needs the player-review permission too).
+ * The pool RPC re-checks eligibility for every player.
  */
-export async function importPool(auctionId: string, rows: PoolImportRow[]) {
-  return adminAction<{ added: number; problems: string[] }>("manage_pool", async ({ supabase }) => {
+export async function importPool(auctionId: string, rows: PoolImportRow[], options: PoolImportOptions = { createCategories: false, registerMissing: false }) {
+  return adminAction<{ added: number; registered: number; categoriesCreated: string[]; problems: string[] }>("manage_pool", async ({ ctx, supabase }) => {
     const aid = id.parse(auctionId);
     const list = z.array(importRow).min(1).max(2000).parse(rows);
-    const [{ data: cats }, { data: players }] = await Promise.all([
-      supabase.from("player_categories").select("id, name"),
-      supabase.from("admin_players").select("id, registration_id, status, auction_eligible, is_archived, team_id")
-        .in("registration_id", list.map((r) => r.registration_id)),
-    ]);
-    const catByName = new Map((cats ?? []).map((c) => [c.name.toLowerCase(), c.id]));
-    const byReg = new Map((players ?? []).map((p) => [p.registration_id, p]));
+    const opt = importOptions.parse(options);
+    if (opt.registerMissing && !can(ctx, "review_players")) {
+      return { ok: false as const, error: "Registering new players needs the player review permission. Untick that option or ask a super admin." };
+    }
     const problems: string[] = [];
+    const label = (r: PoolImportRow) => r.registration_id ?? r.full_name ?? "Row";
+
+    // Categories: find each by name, creating the missing ones if asked.
+    const { data: cats } = await supabase.from("player_categories").select("id, name, sort_order");
+    const catByName = new Map((cats ?? []).map((c) => [nameKey(c.name), c.id as string]));
+    const categoriesCreated: string[] = [];
+    if (opt.createCategories) {
+      let order = Math.max(0, ...(cats ?? []).map((c) => c.sort_order as number));
+      for (const r of list) {
+        if (!r.category || catByName.has(nameKey(r.category))) continue;
+        const base = list.find((x) => x.category && nameKey(x.category) === nameKey(r.category!) && x.base_price !== null)?.base_price ?? 0;
+        order += 1;
+        const made = must(await supabase.from("player_categories").insert({
+          name: r.category, base_price: base, sort_order: order, max_per_team: null,
+          color: CATEGORY_COLOURS[categoriesCreated.length % CATEGORY_COLOURS.length],
+        }).select("id").single()) as { id: string };
+        catByName.set(nameKey(r.category), made.id);
+        categoriesCreated.push(r.category);
+      }
+    }
+
+    // Players: by registration ID, else by a unique name.
+    const fetchPlayers = async () => {
+      const { data } = await supabase.from("admin_players")
+        .select("id, registration_id, full_name, status, auction_eligible, is_archived, team_id").eq("is_archived", false);
+      return data ?? [];
+    };
+    let players = await fetchPlayers();
+    const find = (r: PoolImportRow) => {
+      if (r.registration_id) return players.filter((p) => p.registration_id === r.registration_id);
+      return players.filter((p) => nameKey(p.full_name) === nameKey(r.full_name));
+    };
+
+    let registered = 0;
+    if (opt.registerMissing) {
+      const fresh = list.filter((r) => !r.registration_id && find(r).length === 0);
+      const unique = [...new Map(fresh.map((r) => [nameKey(r.full_name), r])).values()];
+      if (unique.length) {
+        const res = must(await supabase.rpc("import_players", {
+          p_file_name: "Auction pool import",
+          p_rows: unique.map((r) => ({ full_name: r.full_name, playing_role: r.playing_role })),
+          p_status: "approved",
+          p_mark_eligible: true,
+          p_update_existing: false,
+        })) as { created: number; errors: { row: number; error: string }[] };
+        registered = res.created;
+        for (const e of res.errors) problems.push(`${unique[e.row - 1]?.full_name ?? "Row " + e.row}: ${e.error}`);
+        players = await fetchPlayers();
+      }
+    }
+
     const groups = new Map<string, { category: string | null; price: number | null; ids: string[] }>();
+    const seen = new Set<string>();
     for (const r of list) {
-      const p = byReg.get(r.registration_id);
-      if (!p) { problems.push(`${r.registration_id}: no player with this registration ID`); continue; }
-      if (p.status !== "approved" || !p.auction_eligible || p.is_archived) { problems.push(`${r.registration_id}: not approved and auction-eligible`); continue; }
-      if (p.team_id) { problems.push(`${r.registration_id}: already in a squad`); continue; }
-      const cat = r.category ? catByName.get(r.category.toLowerCase()) ?? undefined : null;
-      if (cat === undefined) { problems.push(`${r.registration_id}: category "${r.category}" does not exist`); continue; }
+      const hits = find(r);
+      if (hits.length === 0) { problems.push(`${label(r)}: no registered player ${r.registration_id ? "with this registration ID" : "with this name"}`); continue; }
+      if (hits.length > 1) { problems.push(`${label(r)}: ${hits.length} players have this name (${hits.map((h) => h.registration_id).join(", ")}). Use the registration ID instead.`); continue; }
+      const p = hits[0];
+      if (seen.has(p.id as string)) { problems.push(`${label(r)}: listed twice in the file`); continue; }
+      seen.add(p.id as string);
+      if (p.status !== "approved" || !p.auction_eligible) { problems.push(`${label(r)} (${p.registration_id}): not approved and auction-eligible yet. Approve them on the Players page.`); continue; }
+      if (p.team_id) { problems.push(`${label(r)}: already in a squad`); continue; }
+      const cat = r.category ? catByName.get(nameKey(r.category)) : null;
+      if (cat === undefined) { problems.push(`${label(r)}: category "${r.category}" does not exist`); continue; }
       const key = `${cat}|${r.base_price}`;
       const g = groups.get(key) ?? { category: cat, price: r.base_price, ids: [] as string[] };
       g.ids.push(p.id as string);
@@ -202,8 +266,8 @@ export async function importPool(auctionId: string, rows: PoolImportRow[]) {
     for (const g of groups.values()) {
       added += (must(await supabase.rpc("auction_add_to_pool", { p_auction: aid, p_player_ids: g.ids, p_category: g.category, p_base_price: g.price })) as number);
     }
-    return { ok: true as const, data: { added, problems }, message: `${added} added to the pool.` };
-  }, { revalidate: REVALIDATE });
+    return { ok: true as const, data: { added, registered, categoriesCreated, problems }, message: `${added} added to the pool.` };
+  }, { revalidate: [...REVALIDATE, "/admin/players"] });
 }
 
 // ------------------------------------------------------------ control room

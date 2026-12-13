@@ -206,3 +206,37 @@ test("category draw: chits, the garage and the last player at the average price"
     expect(await nextToast(page)).toMatch(/saved/i);
   }
 });
+
+test("import a pool list by name, with block categories, creating categories and players", async ({ page }) => {
+  const run = runId();
+  const letters = runTag();
+  await signIn(page);
+  await page.goto("/admin/auction");
+  await page.getByRole("button", { name: "New auction" }).first().click();
+  await page.fill("#auc-name", `E2E Pool Import ${run}`);
+  await dialog(page).getByRole("button", { name: "Create auction" }).click();
+  await page.waitForURL(/\/admin\/auction\/[0-9a-f-]{36}$/);
+  const auctionId = page.url().split("/").pop()!;
+
+  // The owners' sheet: the category and price sit only on the first row of
+  // each block (merged cells), and players are listed by name.
+  const csv = [
+    "Slide Number,Player Name,Type,Base Price,Sold At,Team",
+    `1 (Captains ${letters}),Lead ${letters},Batsman,500,,`,
+    `,Second ${letters},All Rounder,,,`,
+    `2 (Stars ${letters}),Third ${letters},Bowler,400,,`,
+    `,Fourth ${letters},All Rounder,,,`,
+  ].join("\n");
+  await page.goto(`/admin/auction/${auctionId}/import`);
+  await page.locator("input[type=file]").setInputFiles({ name: "owners.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByText("Match columns")).toBeVisible();
+  await expect(page.getByText(`Stars ${letters}, base 400`)).toHaveCount(2);
+  await page.getByRole("button", { name: /^Import 4 rows/ }).click();
+  const status = page.getByRole("status");
+  await expect(status).toContainText("4 players added to the pool.");
+  await expect(status).toContainText("4 new players registered");
+  await expect(status).toContainText(`Categories created: Captains ${letters}, Stars ${letters}`);
+
+  await page.goto(`/admin/auction/${auctionId}`);
+  await expect(page.getByText(`Fourth ${letters}`)).toBeVisible();
+});

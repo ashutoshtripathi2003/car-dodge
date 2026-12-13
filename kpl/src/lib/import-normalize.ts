@@ -61,3 +61,17 @@ export function autoMap(headers: string[], fields: { key: string; synonyms: stri
   }
   return out;
 }
+
+/** "1 (Captains)" and "Set 2: Star Players" become "Captains" and "Star Players"; spaces are tidied. */
+export function normCategory(v: unknown) {
+  let s = String(v ?? "").replace(/\s+/g, " ").trim();
+  const inBrackets = s.match(/^\d+\s*[([](.+)[)\]]$/);
+  if (inBrackets) s = inBrackets[1].trim();
+  else s = s.replace(/^(set|category|cat|group)?\s*\d+\s*[:.-]\s*/i, "");
+  return s.slice(0, 40) || null;
+}
+
+/** Names compared loosely: case and spacing do not matter. */
+export function nameKey(v: unknown) {
+  return String(v ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+}
