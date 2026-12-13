@@ -42,8 +42,12 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
   const minNext = cur?.min_next_bid ?? null;
   const [amountFor, setAmountFor] = useState<string | null>(null);
   const key = lot ? `${lot.id}:${lot.round}:${lot.current_bid}` : null;
-  if (key !== amountFor) { setAmountFor(key); setAmount(minNext); }
+  // What the auctioneer is typing in the amount box, kept as text while they type.
+  const [draft, setDraft] = useState<string | null>(null);
+  if (key !== amountFor) { setAmountFor(key); setAmount(minNext); setDraft(null); }
   const bidAmount = amount ?? minNext ?? 0;
+  const tooLow = minNext !== null && bidAmount < minNext;
+  const step = (to: number) => { setDraft(null); setAmount(to); };
   const clockOut = Boolean(state?.settings.block_bids_after_timer && live && seconds === 0);
 
   const send = (cmd: RoomCommand, ok?: string, after?: () => void) => start(async () => {
@@ -68,6 +72,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
     if (lot.current_team_id === t.id) return "Highest bidder";
     if (t.category_full) return draw ? "Already has a player from this category" : "Category quota reached";
     if (t.players_bought >= t.squad_limit) return "Squad full";
+    if (tooLow) return `Bid must be at least ${formatMoney(minNext!, sym)}`;
     if (bidAmount > t.max_bid) return `Can bid up to ${formatMoney(t.max_bid, sym)}`;
     return null;
   };
@@ -161,15 +166,23 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
 
         {/* Team bidding */}
         <Panel>
-          <PanelHeader title="Bids" description={state.settings.allow_jump_bids ? "Set the amount, then press the bidding team." : "Each bid is the next increment."} />
+          <PanelHeader title="Bids" description={state.settings.allow_jump_bids ? "Type or set the amount, then press the bidding team." : "Each bid is the next increment."} />
           <div className="border-b border-line px-5 py-3">
             <p className="text-xs text-steel" id="bid-amount-label">Bid amount</p>
             <div className="mt-1 flex items-center gap-2">
-              <Button size="sm" variant="ghost" aria-label="Lower bid amount" disabled={!cur || !state.settings.allow_jump_bids || bidAmount <= (minNext ?? 0)} onClick={() => setAmount(Math.max(minNext ?? 0, bidAmount - (cur?.increment ?? 0)))}><Minus className="size-4" /></Button>
-              <output aria-labelledby="bid-amount-label" className="min-w-0 flex-1 text-center font-display text-3xl tabular">{cur ? formatMoney(bidAmount, sym) : "—"}</output>
-              <Button size="sm" variant="ghost" aria-label="Raise bid amount" disabled={!cur || !state.settings.allow_jump_bids} onClick={() => setAmount(bidAmount + (cur?.increment ?? 0))}><Plus className="size-4" /></Button>
+              <Button size="sm" variant="ghost" aria-label="Lower bid amount" disabled={!cur || !state.settings.allow_jump_bids || bidAmount <= (minNext ?? 0)} onClick={() => step(Math.max(minNext ?? 0, bidAmount - (cur?.increment ?? 0)))}><Minus className="size-4" /></Button>
+              <input aria-labelledby="bid-amount-label" inputMode="numeric" autoComplete="off"
+                readOnly={!cur || !state.settings.allow_jump_bids}
+                value={cur ? (draft ?? String(bidAmount)) : ""} placeholder="—"
+                onChange={(e) => { const digits = e.target.value.replace(/\D/g, "").slice(0, 12); setDraft(digits); setAmount(digits ? Number(digits) : minNext); }}
+                onBlur={() => setDraft(null)}
+                className={cn("h-12 min-w-0 flex-1 rounded-lg border bg-night/60 text-center font-display text-3xl tabular outline-none focus-visible:border-gold read-only:border-transparent read-only:bg-transparent",
+                  tooLow ? "border-danger" : "border-line")} />
+              <Button size="sm" variant="ghost" aria-label="Raise bid amount" disabled={!cur || !state.settings.allow_jump_bids} onClick={() => step(bidAmount + (cur?.increment ?? 0))}><Plus className="size-4" /></Button>
             </div>
-            {cur && bidAmount !== minNext && <button className="mt-1 text-xs text-gold underline-offset-2 hover:underline" onClick={() => setAmount(minNext)}>Back to minimum {formatMoney(minNext, sym)}</button>}
+            {cur && state.settings.allow_jump_bids && <p className="mt-1 text-xs text-steel">Type any amount to jump, such as straight from ₹500 to ₹1,000.</p>}
+            {cur && tooLow && <p role="alert" className="mt-1 text-xs text-danger">The next bid must be at least {formatMoney(minNext!, sym)}.</p>}
+            {cur && bidAmount !== minNext && <button className="mt-1 text-xs text-gold underline-offset-2 hover:underline" onClick={() => step(minNext!)}>Back to minimum {formatMoney(minNext!, sym)}</button>}
           </div>
           <ul className="divide-y divide-line/60">
             {state.teams.map((t) => {

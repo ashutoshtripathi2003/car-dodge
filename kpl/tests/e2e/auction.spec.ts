@@ -62,9 +62,15 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   const bid = (team: string) => page.getByRole("button", { name: new RegExp(`^${team} bids`) }).click();
   await bid(teams[0][0]);
   await expect(page.locator("[aria-live=polite]").first()).toHaveText("₹1,000");
+  // A jump bid typed straight in; an amount below the minimum is refused.
+  const amountBox = page.getByRole("textbox", { name: "Bid amount" });
+  await amountBox.fill("500");
+  await expect(page.getByRole("alert").filter({ hasText: "at least" })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^${teams[1][0]} bids`) })).toBeDisabled();
+  await amountBox.fill("3000");
   await bid(teams[1][0]);
-  await expect(page.locator("[aria-live=polite]").first()).not.toHaveText("₹1,000");
-  await expect(screen.locator("p.text-metal").first()).not.toHaveText("₹1,000", { timeout: 10_000 });
+  await expect(page.locator("[aria-live=polite]").first()).toHaveText("₹3,000");
+  await expect(screen.locator("p.text-metal").first()).toHaveText("₹3,000", { timeout: 10_000 });
   await page.getByRole("button", { name: /^Sell to/ }).click();
   await dialog(page).getByRole("button", { name: /^Sell for/ }).click();
   expect(await nextToast(page)).toContain(`SOLD to ${teams[1][0]}`);
