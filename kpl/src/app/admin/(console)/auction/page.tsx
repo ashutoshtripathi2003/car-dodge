@@ -16,7 +16,7 @@ export default async function AuctionsPage() {
   const ctx = await requireAdmin(["manage_pool", "run_auction"]);
   const supabase = await createClient();
   const [{ data: auctions }, { data: lots }, { data: cats }, { data: settings }] = await Promise.all([
-    supabase.from("auctions").select("id, name, status, scheduled_at, started_at, ended_at").order("created_at"),
+    supabase.from("auctions").select("id, name, status, scheduled_at, started_at, ended_at, format").order("created_at"),
     supabase.from("auction_lots").select("auction_id, category_id, status, sold_price"),
     supabase.from("player_categories").select("*").order("sort_order").order("name"),
     supabase.from("auction_settings").select("currency_symbol, default_base_price").maybeSingle(),
@@ -47,6 +47,7 @@ export default async function AuctionsPage() {
                       <p className="mt-1 text-sm text-steel">
                         {a.status === "completed" ? `Finished ${formatDateTime(a.ended_at)}` : a.started_at ? `Started ${formatDateTime(a.started_at)}` : a.scheduled_at ? `Scheduled for ${formatDateTime(a.scheduled_at)}` : "Not scheduled"}
                       </p>
+                      <p className="mt-0.5 text-sm text-mist">{a.format === "category_draw" ? "Category draw: chits, garage, average last player" : "Queue: players in pool order"}</p>
                     </div>
                     <Badge tone={STATUS_TONE[a.status] ?? "neutral"}>{a.status === "live" && <LiveDot />}{label(a.status)}</Badge>
                   </div>

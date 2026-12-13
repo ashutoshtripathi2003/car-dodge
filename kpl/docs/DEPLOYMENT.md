@@ -122,7 +122,7 @@ It prints a temporary password once. Either way, sign in at `/admin/login` and t
 Players pay the fee by UPI and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. Every registration waits as "Payment to check" until an administrator confirms the money arrived, and the database refuses to approve a player whose payment is not verified or recorded as paid offline. Each UPI reference can be used once.
 
 - **How players pay.** On a computer or a second phone they scan the QR code. On the same phone they tap **Save QR code** and scan it from the gallery in their UPI app, or copy the UPI ID and choose "Pay to UPI ID".
-- **The "Pay ₹350 with a UPI app" button** appears on phones only when the uploaded QR is a **business (merchant) UPI QR**. The button opens the player's UPI app with the fee filled in. Settings shows "Business UPI QR" or "Personal UPI QR" under the uploaded code. UPI apps decline website payment buttons for personal UPI IDs ("declined for security reasons", "bank's risk policy"), so the button stays hidden for a personal QR. If no UPI app opens (for example inside an in-app browser), the page tells the player to open it in Chrome or Safari, or to use Save QR code.
+- **The "Pay ₹350 with a UPI app" button** appears on phones only when the uploaded QR is a **business (merchant) UPI QR**: one with a merchant code inside, or a Paytm for Business QR (UPI ID like `paytm.s1ab2cd@pty`). The button opens the player's UPI app with the fee filled in. Settings shows "Business UPI QR" or "Personal UPI QR" under the uploaded code. UPI apps decline website payment buttons for personal UPI IDs ("declined for security reasons", "bank's risk policy"), so the button stays hidden for a personal QR. If no UPI app opens (for example inside an in-app browser), the page tells the player to open it in Chrome or Safari, or to use Save QR code.
 - **Use a business UPI ID** for the committee's bank account (Google Pay for Business, PhonePe Business, Paytm for Business, or a merchant ID from your bank). Upload its QR in **Settings → UPI payment** and save the rules. Some UPI apps limit or block payments to personal UPI IDs that are opened from a link or QR code, and the bank statement is cleaner.
 - **Checking payments.** Open **Players → Check payments**. Download the account statement from net banking as Excel or CSV and upload it under **Match a bank statement**. Every 12-digit reference in the file is matched with waiting registrations, and lines where ₹350 is not found are flagged and left unticked. Confirm to verify the ticked payments. The file is read in memory and not stored.
 - **One at a time.** Each waiting payment can also be verified, or marked "not found" with a message the player sees on their status page.
@@ -147,6 +147,24 @@ Then run the browser tests against staging. See the README.
 **The day before**
 - Do a full rehearsal on staging with the real teams, pool and projector.
 - Check **Settings → Auction rules**: timer, increments, squad sizes and purse.
+
+**Setting up the KPL draw**
+
+New auctions use the **Category draw (KPL format)**. You can switch an auction to **Queue** under **Edit details** until it starts.
+
+1. Under **Auctions and pool → Categories**, add each category (for example Black Horse) with its base price. Set **Maximum per team** to 1, or leave it empty: in a draw auction each team takes one player per category unless you set a different number.
+2. Add players to the pool and choose their category. A player with no category is never drawn.
+
+**Running the draw**
+
+1. Press **Start auction**, then pick a category in the **Category on the board** row. The big screen shows that category's players, the base price, and the teams that still need a player from it.
+2. Press **Draw a chit**. The server picks a player at random, and the big screen shuffles the names before showing who was drawn. The pick cannot be steered from the room.
+3. Take bids as usual and press **Sell**. A team that already has its player from this category cannot bid again.
+4. If nobody bids, press **Send to garage**. Garage players come back after everyone else in the category has been drawn, and you draw them again from the garage, round after round.
+5. When one player and one team are left, the room shows **Give to (team) for (price)**. The price is the average of what the other teams paid at auction in this category, rounded to the rupee. You can change the price in the confirmation before giving the player.
+6. When the category is complete, pick the next category.
+
+If the room agrees that a team takes a garage player without bidding, use **Assign** next to that player on the category board. It asks for a team, a price and a reason, which goes in the audit log.
 
 **Backups**
 

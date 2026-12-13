@@ -36,6 +36,7 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   await page.goto("/admin/auction");
   await page.getByRole("button", { name: "New auction" }).first().click();
   await page.fill("#auc-name", `E2E Auction ${run}`);
+  await dialog(page).locator("input[value=queue]").check();
   await dialog(page).getByRole("button", { name: "Create auction" }).click();
   await page.waitForURL(/\/admin\/auction\/[0-9a-f-]{36}$/);
   await markToastsRead(page);
@@ -89,6 +90,114 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   await dialog(page).locator("textarea").fill("End-to-end test reversal");
   await dialog(page).getByRole("button", { name: "Reverse sale" }).click();
   expect(await nextToast(page)).toContain("Sale reversed");
+
+  for (const url of teamUrls) {
+    await page.goto(url);
+    await page.uncheck("#tm-active");
+    await page.getByRole("button", { name: "Save team" }).click();
+    expect(await nextToast(page)).toMatch(/saved/i);
+  }
+});
+
+test("category draw: chits, the garage and the last player at the average price", async ({ page, context }) => {
+  const run = runId();
+  const letters = runTag();
+  const tag = run.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(-4).padStart(4, "X");
+  await signIn(page);
+
+  const teams = [[`Charlie ${run}`, `C${tag.slice(0, 3)}`], [`Delta ${run}`, `D${tag.slice(0, 3)}`]];
+  const teamUrls: string[] = [];
+  for (const [name, short] of teams) {
+    await page.goto("/admin/teams/new");
+    await page.getByLabel("Team name").fill(name);
+    await page.getByLabel("Short name").fill(short);
+    await page.getByRole("button", { name: /Create team/ }).click();
+    await page.waitForURL(/\/admin\/teams\/[0-9a-f-]{36}/);
+    teamUrls.push(page.url());
+  }
+
+  // A category with one player per team, and two players in it.
+  const category = `Black Horse ${letters}`;
+  await page.goto("/admin/auction");
+  await page.getByRole("button", { name: "Add category" }).click();
+  await page.fill("#cat-name", category);
+  await page.fill("#cat-price", "300");
+  await page.fill("#cat-max", "1");
+  await dialog(page).getByRole("button", { name: "Add category" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  const csv = ["Name,Flat,Jersey Name,Size,Role", ...["Pacer", "Slugger"].map((r, i) => `Draw ${r} ${letters},F-${tag}${i},${r.toUpperCase()},M,${["Bowler", "Batsman"][i]}`)].join("\n");
+  await page.goto("/admin/players/import");
+  await page.locator("input[type=file]").setInputFiles({ name: "players.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByText("Match columns")).toBeVisible();
+  await page.check("#imp-eligible");
+  await page.getByRole("button", { name: /^Import 2 row/ }).click();
+  await expect(page.getByText("Import finished")).toBeVisible();
+
+  // New auctions use the category draw format.
+  await page.goto("/admin/auction");
+  await page.getByRole("button", { name: "New auction" }).first().click();
+  await page.fill("#auc-name", `E2E Draw ${run}`);
+  await expect(dialog(page).locator("input[value=category_draw]")).toBeChecked();
+  await dialog(page).getByRole("button", { name: "Create auction" }).click();
+  await page.waitForURL(/\/admin\/auction\/[0-9a-f-]{36}$/);
+  await markToastsRead(page);
+  const auctionId = page.url().split("/").pop()!;
+  await page.getByRole("button", { name: "Add players" }).first().click();
+  await page.fill("#ap-q", letters);
+  await dialog(page).getByRole("button", { name: "Search" }).click();
+  await expect(dialog(page).locator("tbody tr")).toHaveCount(2);
+  await dialog(page).getByLabel("Select all").check();
+  const catOption = await dialog(page).locator("#ap-cat option", { hasText: category }).getAttribute("value");
+  await dialog(page).locator("#ap-cat").selectOption(catOption!);
+  await dialog(page).getByRole("button", { name: "Add 2 to pool" }).click();
+  expect(await nextToast(page)).toContain("2 players added");
+
+  const screen = await context.newPage();
+  await screen.goto(`/admin/auction/${auctionId}/display`);
+  await page.goto(`/admin/auction/${auctionId}/room`);
+  await page.getByRole("button", { name: "Start auction" }).click();
+  expect(await nextToast(page)).toContain("live");
+
+  // Put the category on the board: the big screen shows its players.
+  await page.getByRole("navigation", { name: "Categories" }).getByRole("button", { name: new RegExp(`^${category}`) }).click();
+  await expect(page.getByText("2 chits in the bowl")).toBeVisible();
+  await expect(screen.getByRole("heading", { name: category })).toBeVisible({ timeout: 10_000 });
+  await expect(screen.getByText(`Draw Pacer ${letters}`)).toBeVisible();
+
+  // First chit: nobody bids, so the player goes to the garage.
+  await page.getByRole("button", { name: "Draw a chit" }).click();
+  await expect(page.getByText("Awaiting opening bid")).toBeVisible();
+  await expect(screen.getByRole("status", { name: /^Chit drawn: Draw / })).toBeVisible({ timeout: 10_000 });
+  const first = (await page.locator("h2").first().textContent())!;
+  await page.getByRole("button", { name: "Send to garage" }).click();
+  await dialog(page).getByRole("button", { name: "Send to garage" }).click();
+  expect(await nextToast(page)).toContain("garage");
+  await expect(screen.getByText("GARAGE", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+
+  // Second chit: the first team buys at the base price.
+  await page.getByRole("button", { name: "Draw a chit" }).click();
+  await expect(page.getByText("Awaiting opening bid")).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^${teams[0][0]} bids`) }).click();
+  await expect(page.locator("[aria-live=polite]").first()).toHaveText("₹300");
+  // The team that has its player from this category cannot bid again.
+  await page.getByRole("button", { name: /^Sell to/ }).click();
+  await dialog(page).getByRole("button", { name: /^Sell for/ }).click();
+  expect(await nextToast(page)).toContain(`SOLD to ${teams[0][0]}`);
+
+  // One player and one team left: the garage player goes at the average price.
+  const give = page.getByRole("button", { name: `Give to ${teams[1][0]} for ₹300` });
+  await expect(give).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draw a chit" })).toHaveCount(0);
+  await give.click();
+  await dialog(page).getByRole("button", { name: "Give player for ₹300" }).click();
+  expect(await nextToast(page)).toContain(`${first} joins ${teams[1][0]}`);
+  await expect(page.getByText(`${category} is complete`)).toBeVisible();
+  await expect(screen.getByText(/player, at the average price/)).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole("button", { name: "End auction" }).click();
+  await dialog(page).getByRole("button", { name: "End auction" }).click();
+  expect(await nextToast(page)).toContain("ended");
 
   for (const url of teamUrls) {
     await page.goto(url);

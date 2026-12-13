@@ -18,7 +18,7 @@ export default async function PoolPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const supabase = await createClient();
-  const { data: auction } = await supabase.from("auctions").select("id, name, status, scheduled_at").eq("id", id).maybeSingle();
+  const { data: auction } = await supabase.from("auctions").select("id, name, status, scheduled_at, format").eq("id", id).maybeSingle();
   if (!auction) notFound();
   const [{ data: lots }, { data: cats }, { data: teams }, { data: settings }] = await Promise.all([
     supabase.from("auction_lots").select("id, sequence, status, base_price, category_id, round, sold_price, sold_team_id, bid_count, notes, players(id, registration_id, full_name, playing_role, city)")
