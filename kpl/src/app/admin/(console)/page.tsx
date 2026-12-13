@@ -104,12 +104,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <Panel>
             <PanelHeader title="Players by role" description="Excluding archived records" />
             <ul className="space-y-4 p-5">
-              {PLAYING_ROLES.map((r) => {
+              {[...PLAYING_ROLES, ...(s.roles.not_given ? ["not_given" as const] : [])].map((r) => {
                 const n = s.roles[r] ?? 0;
                 return (
                   <li key={r}>
                     <div className="flex justify-between text-sm">
-                      <span className="text-mist">{label(r)}</span>
+                      <span className="text-mist">{r === "not_given" ? "Role not given" : label(r)}</span>
                       <span className="font-semibold tabular">{n}</span>
                     </div>
                     <div className="mt-1.5 h-2 rounded-full bg-white/5">

@@ -190,7 +190,7 @@ Then run the browser tests against staging. See the README.
 
 **The day before**
 - Do a full rehearsal on staging with the real teams, pool and projector.
-- Check **Settings → Auction rules**: timer, increments, squad sizes and purse.
+- Check **Settings → Auction rules**: timer, increments, squad sizes and purse. Bid increments are used in the auction room and on the big screen; the public website does not list them.
 
 **Setting up the KPL draw**
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isSupabaseConfigured, publicStorageUrl } from "@/lib/env";
 import type { Announcement, AuctionSettings, PublicFixture, SitePage, SiteSettings, Sponsor } from "@/lib/types";
 
 // Data for public pages. Failures degrade to empty states instead of breaking
@@ -255,4 +255,9 @@ export interface LiveAuctionRow {
 
 export async function getLiveAuction() {
   return safe<LiveAuctionRow | null>("live_auction", () => createPublicClient().from("public_live_auction").select("*").maybeSingle(), null);
+}
+
+/** Address of the uploaded league logo, or null to use the built-in crest. */
+export async function getLogoUrl() {
+  return publicStorageUrl((await getSiteSettings()).logo_path);
 }

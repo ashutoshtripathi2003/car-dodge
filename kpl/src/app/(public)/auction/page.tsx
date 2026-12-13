@@ -41,18 +41,6 @@ export default async function AuctionPage() {
                   <Row k="Purse per team" v={formatMoney(auction.default_purse, sym)} />
                   <Row k="Squad size" v={`${auction.min_squad_size} to ${auction.max_squad_size} players`} />
                   <Row k="Bidding clock" v={auction.bid_timer_seconds ? `${auction.bid_timer_seconds} seconds after each bid` : "Closed by the auctioneer"} />
-                  <div>
-                    <dt className="text-steel">Bid increments</dt>
-                    <dd className="mt-1 space-y-1">
-                      {[...auction.bid_increment_rules]
-                        .sort((a, b) => a.from - b.from)
-                        .map((r) => (
-                          <p key={r.from}>
-                            From {formatMoney(r.from, sym)}: <span className="font-semibold text-paper">+{formatMoney(r.increment, sym)}</span>
-                          </p>
-                        ))}
-                    </dd>
-                  </div>
                 </>
               )}
             </dl>

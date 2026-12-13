@@ -12,14 +12,14 @@ export function normRole(v: unknown) {
   return null;
 }
 
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+import { TSHIRT_SIZES as SIZES } from "@/lib/labels";
 
 /** "Large", "l", "2XL", "xxl" and "XXXL" all map to the size list. */
 export function normSize(v: unknown) {
   const s = String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!s) return null;
   const words: Record<string, (typeof SIZES)[number]> = {
-    EXTRASMALL: "XS", SMALL: "S", MEDIUM: "M", LARGE: "L", EXTRALARGE: "XL", "2XL": "XXL", XXXL: "3XL", "3XLARGE": "3XL",
+    EXTRASMALL: "XS", SMALL: "S", MEDIUM: "M", LARGE: "L", EXTRALARGE: "XL", "2XL": "XXL", XXXL: "3XL", "3XLARGE": "3XL", XXXXL: "4XL", "4XLARGE": "4XL", XXXXXL: "5XL", "5XLARGE": "5XL",
   };
   const hit = words[s] ?? s;
   return (SIZES as readonly string[]).includes(hit) ? (hit as (typeof SIZES)[number]) : null;

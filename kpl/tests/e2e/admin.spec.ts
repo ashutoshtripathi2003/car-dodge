@@ -20,6 +20,7 @@ test("a super admin can reach every console area", async ({ page }) => {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     expect(new URL(page.url()).pathname, path).toBe(path);
+    await expect(page.getByText(/could not load/i), path).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

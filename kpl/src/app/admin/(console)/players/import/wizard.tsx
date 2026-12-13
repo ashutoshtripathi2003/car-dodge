@@ -33,7 +33,7 @@ function check(raw: Record<string, string>): RowCheck<ImportRow> {
   if (name.length < 2) errors.push("Name missing");
   if (!flat) errors.push(raw.flat_number ? `Flat "${raw.flat_number}" has characters that are not allowed` : "Flat number missing");
   if (raw.jersey_name.trim() && !jersey) errors.push(`Jersey name "${raw.jersey_name}" must be letters only, up to 15`);
-  if (raw.tshirt_size.trim() && !size) errors.push(`Size "${raw.tshirt_size}" not recognised (XS to 3XL)`);
+  if (raw.tshirt_size.trim() && !size) errors.push(`Size "${raw.tshirt_size}" not recognised (XS to 5XL)`);
   if (raw.playing_role.trim() && !role) errors.push(`Role "${raw.playing_role}" not recognised`);
   if (raw.payment_utr.trim() && !utr) errors.push(`UPI reference "${raw.payment_utr}" is not 12 digits`);
   if (reg && !/^[A-Z0-9]{2,10}-\d{3,6}$/.test(reg)) errors.push(`Registration ID "${reg}" has the wrong format`);
