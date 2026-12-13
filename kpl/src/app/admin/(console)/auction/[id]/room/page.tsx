@@ -13,5 +13,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const supabase = await createClient();
   const { data: auction } = await supabase.from("auctions").select("id, name").eq("id", id).maybeSingle();
   if (!auction) notFound();
-  return <ControlRoom auctionId={id} name={auction.name} canManagePool={can(ctx, "manage_pool")} />;
+  // Categories with no "maximum per team" take one player per team in a draw.
+  const { data: oneEach } = await supabase.from("player_categories").select("id").is("max_per_team", null);
+  return <ControlRoom auctionId={id} name={auction.name} canManagePool={can(ctx, "manage_pool")} oneEachIds={(oneEach ?? []).map((c) => c.id)} />;
 }
