@@ -99,8 +99,8 @@ function QrStatus({ reading }: { reading: Reading | null }) {
     );
   return (
     <p className="max-w-md text-xs text-steel">
-      Personal UPI QR. Players scan it or pay to the UPI ID. UPI apps decline website payment buttons for personal UPI IDs, so upload a business UPI QR
-      (Google Pay for Business, PhonePe Business, Paytm for Business or your bank) to add a &ldquo;Pay with a UPI app&rdquo; button.
+      No merchant code in this QR. Players scan it or pay to the UPI ID, which works. UPI apps decline the &ldquo;Pay with a UPI app&rdquo; button
+      for personal and small-merchant UPI IDs, so the button appears only for a QR with a merchant code (MCC), such as a bank&apos;s merchant QR.
     </p>
   );
 }
