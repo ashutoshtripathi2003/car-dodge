@@ -46,7 +46,7 @@ one database that every module reads from and writes to.
 | Backend | Next.js Server Actions & Route Handlers; Postgres functions (RPC) for transactional logic |
 | Database | Supabase PostgreSQL with Row Level Security |
 | Auth | Supabase Auth (email + password, optional TOTP MFA), `@supabase/ssr` cookie sessions |
-| Files | Supabase Storage with signed upload URLs (bypasses the 4.5 MB Vercel body limit) |
+| Files | Supabase Storage, or Cloudflare R2 when its settings are present (`src/lib/r2.ts`). Uploads use signed upload URLs (bypasses the 4.5 MB Vercel body limit); R2 paths are stored with an `r2:` prefix |
 | Realtime | Supabase Realtime `postgres_changes`, with automatic polling fallback |
 | Exports | ExcelJS (.xlsx, also used for imports), CSV (RFC 4180), jsPDF + autotable (branded PDFs) |
 | Deployment | Vercel (app) + Supabase hosted (backend) |
@@ -83,6 +83,10 @@ one database that every module reads from and writes to.
   only name, jersey name, size, registration and payment status, and dates.
   The flat number and UTR are never echoed.
 * **Documents** live in private buckets. Admins receive short-lived signed URLs.
+  With R2, player files go to a private bucket under `player-photos/` and
+  `player-documents/`; the server signs a GET only after the same permission
+  check (`view_players`, `review_players`), and signs each PUT with its exact
+  content type and size. The R2 keys are server-only environment variables.
 * **Audit log** (`audit_logs`) is append-only (a trigger blocks UPDATE/DELETE
   for every role). Every privileged RPC and server action writes to it.
 * **Rate limiting** is stored in Postgres (`rate_limits` + `hit_rate_limit()`),

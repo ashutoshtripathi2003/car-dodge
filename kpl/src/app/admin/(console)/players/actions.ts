@@ -4,6 +4,11 @@ import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { adminPlayerSchema } from "@/lib/validation";
 import { PAYMENT_STATUSES, REGISTRATION_STATUSES } from "@/lib/labels";
+import { signPath } from "@/lib/storage";
+import { R2_PREFIX } from "@/lib/file-paths";
+
+/** A photo an administrator uploaded (see upload-actions), in Supabase Storage or R2. */
+const ADMIN_PHOTO = new RegExp(`^(${R2_PREFIX})?admin/[0-9a-f-]{36}\\.(jpg|png|webp)$`);
 
 const ids = z.array(z.uuid()).min(1, "Select at least one player").max(1000);
 const REVALIDATE = ["/admin/players", "/admin"];
@@ -89,7 +94,7 @@ export async function createPlayer(input: unknown, photoPath?: string | null) {
     const d = adminPlayerSchema.parse(input);
     const dup = await duplicateCheck(supabase, d);
     if (dup) return { ok: false as const, error: dup };
-    if (photoPath && !/^admin\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photoPath)) return { ok: false as const, error: "The photo upload is not valid. Upload it again." };
+    if (photoPath && !ADMIN_PHOTO.test(photoPath)) return { ok: false as const, error: "The photo upload is not valid. Upload it again." };
     const row = must(
       await supabase
         .from("players")
@@ -112,7 +117,7 @@ export async function createPlayer(input: unknown, photoPath?: string | null) {
 export async function setPlayerPhoto(id: string, path: string | null, kind: "photo" | "action_photo") {
   return adminAction("review_players", async ({ supabase }) => {
     z.uuid().parse(id);
-    if (path && !/^admin\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(path)) return { ok: false as const, error: "The photo upload is not valid." };
+    if (path && !ADMIN_PHOTO.test(path)) return { ok: false as const, error: "The photo upload is not valid." };
     must(await supabase.from("players").update(kind === "photo" ? { photo_path: path } : { action_photo_path: path }).eq("id", id).select("id").single());
     return { ok: true as const, message: "Photo updated." };
   }, { revalidate: [`/admin/players/${id}`] });
@@ -134,10 +139,10 @@ export async function openDocument(docId: string) {
     const doc = must(await supabase.from("player_documents").select("id, player_id, file_path, file_name").eq("id", docId).single()) as {
       id: string; player_id: string; file_path: string; file_name: string;
     };
-    const { data, error } = await supabase.storage.from("player-documents").createSignedUrl(doc.file_path, 60);
-    if (error || !data) return { ok: false as const, error: "The document could not be opened." };
+    const url = await signPath("player-documents", doc.file_path, 60, supabase);
+    if (!url) return { ok: false as const, error: "The document could not be opened." };
     await audit("player.document_viewed", "player", doc.player_id, { document: doc.file_name });
-    return { ok: true as const, data: data.signedUrl };
+    return { ok: true as const, data: url };
   });
 }
 
@@ -162,10 +167,10 @@ export async function openPaymentProof(playerId: string) {
     z.uuid().parse(playerId);
     const row = must(await supabase.from("players").select("id, payment_proof_path").eq("id", playerId).single()) as { id: string; payment_proof_path: string | null };
     if (!row.payment_proof_path) return { ok: false as const, error: "This player did not upload a screenshot." };
-    const { data, error } = await supabase.storage.from("player-documents").createSignedUrl(row.payment_proof_path, 60);
-    if (error || !data) return { ok: false as const, error: "The screenshot could not be opened." };
+    const url = await signPath("player-documents", row.payment_proof_path, 60, supabase);
+    if (!url) return { ok: false as const, error: "The screenshot could not be opened." };
     await audit("player.payment_proof_viewed", "player", row.id, {});
-    return { ok: true as const, data: data.signedUrl };
+    return { ok: true as const, data: url };
   });
 }
 

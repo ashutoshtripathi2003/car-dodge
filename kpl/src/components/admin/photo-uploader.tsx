@@ -6,12 +6,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/shrink-image";
+import { putToSignedUrl } from "@/lib/upload-client";
+import { preparePlayerPhotoUpload } from "@/app/admin/(console)/upload-actions";
 
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /**
- * Uploads a player photo straight to the private bucket with the
- * administrator's own session; storage policies only allow reviewers.
+ * Uploads a player photo to private storage: a signed Cloudflare R2 address
+ * when R2 is set up, otherwise Supabase Storage with the administrator's own
+ * session. Either way only reviewers may upload.
  */
 export function PhotoUploader({ url, onUploaded, label = "Upload photo" }: { url?: string | null; onUploaded: (path: string) => Promise<void> | void; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
@@ -23,11 +26,22 @@ export function PhotoUploader({ url, onUploaded, label = "Upload photo" }: { url
     if (original.size > 10 * 1024 * 1024) return toast.error("Choose an image smaller than 10 MB.");
     setBusy(true);
     const file = await shrinkImage(original);
-    const path = `admin/${crypto.randomUUID()}.${EXT[file.type]}`;
-    const { error } = await getBrowserClient().storage.from("player-photos").upload(path, file, { contentType: file.type });
-    if (error) {
+    const target = await preparePlayerPhotoUpload({ mime_type: file.type, size_bytes: file.size });
+    if (!target.ok) {
       setBusy(false);
-      return toast.error("Upload failed. You may not have permission to upload player photos.");
+      return toast.error(target.error);
+    }
+    const t = target.data!;
+    const path = t.path;
+    try {
+      if (t.kind === "r2") await putToSignedUrl(t.url, file);
+      else {
+        const { error } = await getBrowserClient().storage.from("player-photos").upload(path, file, { contentType: file.type });
+        if (error) throw new Error("Upload failed. You may not have permission to upload player photos.");
+      }
+    } catch (e) {
+      setBusy(false);
+      return toast.error((e as Error).message);
     }
     setPreview(URL.createObjectURL(file));
     await onUploaded(path);

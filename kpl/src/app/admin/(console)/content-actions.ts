@@ -4,9 +4,10 @@ import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { albumSchema, announcementSchema, faqSchema, fixtureSchema, resultSchema, sponsorSchema } from "@/lib/validation";
 import { istLocalToIso } from "@/lib/format";
+import { mediaPathPattern } from "@/lib/file-paths";
 
 const SITE = ["/"]; // revalidates every public page (layout scope)
-const media = (folder: string) => z.string().regex(new RegExp(`^${folder}/[0-9a-f-]{36}\\.(jpg|png|webp|svg|mp4)$`), "Upload the file again").nullable().optional();
+const media = (folder: string) => z.string().regex(mediaPathPattern(folder, "jpg|png|webp|svg|mp4"), "Upload the file again").nullable().optional();
 const uuid = z.uuid();
 
 // News & updates ------------------------------------------------------------

@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { r2UploadTarget, readStoredFile } from "@/lib/storage";
+import { storageKey } from "@/lib/file-paths";
 import { auditAs, clientIp, rateLimit } from "@/lib/request";
 import { friendlyError, type ActionResult } from "@/lib/errors";
 import { getSiteSettings, registrationIsOpen } from "@/lib/public-data";
@@ -23,13 +25,14 @@ const uploadRequest = z.object({
 });
 
 /**
- * Issue a one-time signed upload URL for a registration file. Files go to a
- * private bucket under registrations/<submission token>/ and can only be read
- * back by authorised administrators.
+ * Issue a one-time signed upload URL for a registration file. Files go to
+ * private storage (Cloudflare R2 when set up, otherwise Supabase Storage)
+ * under registrations/<submission token>/ and can only be read back by
+ * authorised administrators.
  */
 export async function requestUploadUrl(
   input: z.input<typeof uploadRequest>,
-): Promise<ActionResult<{ bucket: string; path: string; token: string }>> {
+): Promise<ActionResult<{ bucket: string; path: string; token?: string; url?: string }>> {
   const parsed = uploadRequest.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That file could not be prepared for upload." };
   const { submission_token, kind, mime_type, size_bytes } = parsed.data;
@@ -47,6 +50,13 @@ export async function requestUploadUrl(
   }
 
   const path = `registrations/${submission_token}/${kind}-${randomUUID()}.${EXT[mime_type]}`;
+  try {
+    const r2 = await r2UploadTarget(rule.bucket, path, mime_type, size_bytes);
+    if (r2) return { ok: true, data: { bucket: rule.bucket, path: r2.path, url: r2.url } };
+  } catch (e) {
+    console.error("R2 upload URL failed", e);
+    return { ok: false, error: "Uploads are unavailable right now. Try again in a few minutes." };
+  }
   const { data, error } = await createAdminClient().storage.from(rule.bucket).createSignedUploadUrl(path);
   if (error || !data) return { ok: false, error: "Uploads are unavailable right now. Try again in a few minutes." };
   return { ok: true, data: { bucket: rule.bucket, path: data.path ?? path, token: data.token } };
@@ -62,12 +72,12 @@ function sniff(bytes: Uint8Array): string | null {
 }
 
 /** Confirm an uploaded object exists, belongs to this submission and really is the declared type. */
-async function verifyUpload(bucket: string, path: string, token: string, kind: string, allowed: readonly string[], maxBytes: number) {
+async function verifyUpload(bucket: "player-photos" | "player-documents", path: string, token: string, kind: string, allowed: readonly string[], maxBytes: number) {
   const prefix = `registrations/${token}/${kind}-`;
-  if (!path.startsWith(prefix) || path.includes("..")) return null;
-  const { data, error } = await createAdminClient().storage.from(bucket).download(path);
-  if (error || !data) return null;
-  const buf = new Uint8Array(await data.arrayBuffer());
+  if (!storageKey(path).startsWith(prefix) || path.includes("..")) return null;
+  const file = await readStoredFile(bucket, path).catch(() => null);
+  if (!file) return null;
+  const buf = file.bytes;
   if (!buf.length || buf.length > maxBytes) return null;
   const type = sniff(buf);
   if (!type || !allowed.includes(type)) return null;

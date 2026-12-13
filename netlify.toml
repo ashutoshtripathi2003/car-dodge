@@ -12,5 +12,5 @@
   NODE_VERSION = "22"
   # These values are public by design: Next.js puts them in the browser
   # JavaScript, so Netlify's secret scanner must not fail the build on them.
-  # The service role key is NOT listed here and stays scanned.
-  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SITE_URL"
+  # The service role key and the R2 access keys are NOT listed here and stay scanned.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SITE_URL,NEXT_PUBLIC_R2_PUBLIC_URL"

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { auditAs } from "@/lib/request";
 import { brandedPdf, fileResponse, finishPdf } from "@/lib/export";
 import { label } from "@/lib/labels";
+import { readStoredFile } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +28,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // Photo, read with the administrator's own storage permissions.
   let textX = 12;
   if (p.photo_path) {
-    const { data: blob } = await supabase.storage.from("player-photos").download(p.photo_path);
-    if (blob) {
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const fmt = blob.type.includes("png") ? "PNG" : blob.type.includes("webp") ? "WEBP" : "JPEG";
+    const file = await readStoredFile("player-photos", p.photo_path, supabase).catch(() => null);
+    if (file) {
+      const bytes = file.bytes;
+      const fmt = file.type.includes("png") ? "PNG" : file.type.includes("webp") ? "WEBP" : "JPEG";
       try {
         doc.addImage(bytes, fmt, 12, 34, 36, 45);
         textX = 54;
