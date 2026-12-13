@@ -20,6 +20,8 @@ export interface RowCheck<T> {
   errors: string[];
 }
 
+const NO_FILL: string[] = [];
+
 interface Parsed {
   fileName: string;
   headers: string[];
@@ -31,9 +33,11 @@ interface Parsed {
  * validation result, then import only the valid rows.
  */
 export function ImportWizard<T>({
-  fields, check, onImport, options, describe,
+  fields, check, onImport, options, describe, fillDown = NO_FILL,
 }: {
   fields: ImportField[];
+  /** Fields whose empty cells take the value above, as merged cells leave them. */
+  fillDown?: string[];
   check: (raw: Record<string, string>) => RowCheck<T>;
   onImport: (fileName: string, rows: T[]) => Promise<void>;
   options?: React.ReactNode;
@@ -61,12 +65,19 @@ export function ImportWizard<T>({
 
   const checked = useMemo(() => {
     if (!parsed) return [];
+    const above: Record<string, string> = {};
     return parsed.rows.map((r) => {
       const raw: Record<string, string> = {};
-      for (const f of fields) raw[f.key] = map[f.key] !== undefined ? (r[map[f.key]] ?? "") : "";
+      for (const f of fields) {
+        raw[f.key] = map[f.key] !== undefined ? String(r[map[f.key]] ?? "") : "";
+        if (fillDown.includes(f.key)) {
+          if (raw[f.key].trim()) above[f.key] = raw[f.key];
+          else raw[f.key] = above[f.key] ?? "";
+        }
+      }
       return check(raw);
     });
-  }, [parsed, map, fields, check]);
+  }, [parsed, map, fields, check, fillDown]);
   const valid = checked.filter((c) => !c.errors.length && c.value) as { value: T; errors: string[] }[];
   const missing = fields.filter((f) => f.required && map[f.key] === undefined);
 
@@ -83,7 +94,7 @@ export function ImportWizard<T>({
         <FileSpreadsheet className="size-10 text-gold" aria-hidden />
         <div>
           <p className="font-semibold">Upload an Excel (.xlsx) or CSV file</p>
-          <p className="mt-1 text-sm text-steel">The first row must contain column headings. Up to 2,000 rows and 5 MB.</p>
+          <p className="mt-1 text-sm text-steel">The first row must contain column headings. Up to 2,000 rows and 4 MB.</p>
         </div>
         <Button loading={busy} onClick={() => input.current?.click()}>Choose file</Button>
         <input ref={input} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" tabIndex={-1} onChange={(e) => upload(e.target.files?.[0])} />

@@ -96,7 +96,7 @@ export function PoolManager({ auctionId, lots, categories, symbol, defaultPrice,
       <Panel>
         {!lots.length ? (
           <EmptyState title="The pool is empty" action={canEdit && <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden /> Add players</Button>}>
-            Add approved, auction-eligible players, or import a spreadsheet of registration IDs.
+            Add approved, auction-eligible players, or import a spreadsheet of player names or registration IDs.
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">

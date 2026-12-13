@@ -22,7 +22,7 @@ type Pending =
   | { kind: "open"; lot: string; name: string } | { kind: "reauction"; lot: string; name: string }
   | { kind: "last" } | { kind: "assign"; lot: BoardLot };
 
-export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: string; name: string; canManagePool: boolean }) {
+export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }: { auctionId: string; name: string; canManagePool: boolean; oneEachIds?: string[] }) {
   const { state, error, refresh, serverNow, stale, realtime } = useAuctionRoom(auctionId);
   const [busy, start] = useTransition();
   const [pending, setPending] = useState<Pending | null>(null);
@@ -100,7 +100,7 @@ export function ControlRoom({ auctionId, name, canManagePool }: { auctionId: str
       {error && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
 
       {draw && (
-        <CategoryBar state={state} disabled={busy || !running || Boolean(cur)} sym={sym}
+        <CategoryBar state={state} oneEachIds={oneEachIds} disabled={busy || !running || Boolean(cur)} sym={sym}
           onPick={(id) => send({ cmd: "set_category", auction: auctionId, category: id }, undefined)} />
       )}
 
@@ -380,12 +380,15 @@ function lastResult(last: NonNullable<RoomState["last_closed"]>, sym: string): s
 }
 
 /** The categories of a category-draw auction: put one on the board. */
-function CategoryBar({ state, disabled, sym, onPick }: { state: RoomState; disabled: boolean; sym: string; onPick: (id: string | null) => void }) {
+function CategoryBar({ state, oneEachIds, disabled, sym, onPick }: { state: RoomState; oneEachIds: string[]; disabled: boolean; sym: string; onPick: (id: string | null) => void }) {
   const current = state.auction.current_category_id;
   if (!state.categories.length) {
     return <p className="rounded-lg border border-line bg-night/40 px-4 py-3 text-sm text-steel">No players in this auction have a category. Give each player a category in the pool so they can be drawn category by category.</p>;
   }
+  const teamCount = state.teams.length;
+  const uneven = state.categories.filter((c) => oneEachIds.includes(c.id) && c.total !== teamCount);
   return (
+    <div className="space-y-2">
     <nav aria-label="Categories" className="flex flex-wrap items-center gap-2">
       <span className="mr-1 text-sm text-steel">Category on the board</span>
       {state.categories.map((c) => {
@@ -404,6 +407,15 @@ function CategoryBar({ state, disabled, sym, onPick }: { state: RoomState; disab
         );
       })}
     </nav>
+    {uneven.length > 0 && (
+      <p role="status" className="rounded-lg border border-ember/40 bg-ember/10 px-4 py-2 text-sm text-mist">
+        Each category gives one player to each of the {teamCount} teams, so it needs exactly {teamCount} players.{" "}
+        {uneven.map((c) => `${c.name} has ${c.total}`).join("; ")}.{" "}
+        {uneven.some((c) => c.total > teamCount) ? "Extra players stay unsold. " : ""}
+        {uneven.some((c) => c.total < teamCount) ? "Some teams will get no player from a short category." : ""}
+      </p>
+    )}
+    </div>
   );
 }
 

@@ -3,7 +3,7 @@ import Papa from "papaparse";
 import { assertPermission, ForbiddenError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024; // under Vercel's 4.5 MB request limit, so a backup host behaves the same
 const MAX_ROWS = 2000;
 
 function cellText(v: ExcelJS.CellValue): string {
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return Response.json({ error: "Choose a file to import." }, { status: 400 });
-  if (file.size > MAX_BYTES) return Response.json({ error: "Files must be smaller than 5 MB." }, { status: 400 });
+  if (file.size > MAX_BYTES) return Response.json({ error: "Files must be smaller than 4 MB." }, { status: 400 });
   const name = file.name.toLowerCase();
   const buf = Buffer.from(await file.arrayBuffer());
 

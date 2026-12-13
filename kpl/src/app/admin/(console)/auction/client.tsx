@@ -91,7 +91,7 @@ export function CategoryManager({ categories, counts, symbol, defaultPrice, canE
               <span className="size-3 rounded-full" style={{ background: c.color }} aria-hidden />
               <div className="min-w-40 flex-1"><p className="font-medium">{c.name}</p>{c.description && <p className="text-xs text-steel">{c.description}</p>}</div>
               <span className="text-mist">Base {formatMoney(c.base_price, symbol)}</span>
-              <span className="w-36 text-mist">{c.max_per_team === null ? "No team limit" : `Up to ${c.max_per_team} per team`}</span>
+              <span className="w-36 text-mist">{c.max_per_team === null ? "One per team in a draw" : `Up to ${c.max_per_team} per team`}</span>
               <span className="w-24 text-steel">{counts[c.id] ?? 0} in pools</span>
               {canEdit && <Button size="sm" variant="ghost" onClick={() => setEdit(c)}>Edit</Button>}
             </li>
@@ -135,7 +135,7 @@ function CategoryDialog({ category, next, defaultPrice, inUse, onClose }: { cate
         </Field>
         <Field label="Description" htmlFor="cat-desc" className="sm:col-span-2"><Input id="cat-desc" value={v.description} onChange={set("description")} /></Field>
         <Field label="Base price" htmlFor="cat-price" error={errors.base_price} hint={inUse ? "Applies to players added from now on. Change existing ones from the pool." : undefined}><Input id="cat-price" type="number" min={0} value={v.base_price} onChange={set("base_price")} /></Field>
-        <Field label="Maximum per team" htmlFor="cat-max" error={errors.max_per_team} hint="Leave empty for no limit"><Input id="cat-max" type="number" min={0} value={v.max_per_team} onChange={set("max_per_team")} /></Field>
+        <Field label="Maximum per team" htmlFor="cat-max" error={errors.max_per_team} hint="Leave empty for one player per team in a category draw auction (no limit in a queue auction)"><Input id="cat-max" type="number" min={0} value={v.max_per_team} onChange={set("max_per_team")} /></Field>
         <Field label="Display order" htmlFor="cat-order"><Input id="cat-order" type="number" min={0} value={v.sort_order} onChange={set("sort_order")} /></Field>
       </form>
     </Dialog>
