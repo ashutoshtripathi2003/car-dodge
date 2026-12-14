@@ -16,7 +16,7 @@ test("a super admin can reach every console area", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(String(e)));
   await signIn(page);
   for (const path of ["/admin", "/admin/players", "/admin/players/import", "/admin/players/payments", "/admin/teams", "/admin/auction", "/admin/auction/reports",
-    "/admin/fixtures", "/admin/news", "/admin/pages", "/admin/gallery", "/admin/sponsors", "/admin/messages", "/admin/settings", "/admin/users", "/admin/audit"]) {
+    "/admin/pages", "/admin/gallery", "/admin/sponsors", "/admin/settings", "/admin/users", "/admin/audit"]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     expect(new URL(page.url()).pathname, path).toBe(path);

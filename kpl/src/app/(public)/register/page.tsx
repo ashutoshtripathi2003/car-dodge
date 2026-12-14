@@ -22,7 +22,7 @@ export default async function RegisterPage() {
         title="Player registration"
         intro={
           open
-            ? `Register for the ${s.short_name} ${s.season} player auction. It takes about five minutes: keep a recent photo ready and pay the ₹${s.registration_fee.toLocaleString("en-IN")} fee.`
+            ? `Register for the ${s.short_name} ${s.season} player auction. The ₹${s.registration_fee.toLocaleString("en-IN")} player registration fee includes your jersey and player food coupon.`
             : "Registrations are closed for this season."
         }
       >

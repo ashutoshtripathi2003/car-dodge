@@ -20,7 +20,7 @@ import { signPaths } from "@/lib/storage";
 export const revalidate = 60;
 
 const JOURNEY = [
-  { title: "Register", text: "Fill in the short form and pay the fee by UPI. It takes about five minutes." },
+  { title: "Register", text: "Fill in the short form and pay the fee by UPI. It covers your jersey and player food coupon." },
   { title: "Auction", text: "Team owners bid live for every player, category by category." },
   { title: "Match day", text: "Squads take the field for KPL 2027." },
 ];

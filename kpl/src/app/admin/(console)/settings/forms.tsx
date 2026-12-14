@@ -54,11 +54,6 @@ export function WebsiteForm({ initial }: { initial: Website }) {
         <div><p className="mb-2 text-sm font-medium text-mist">League logo</p><MediaUpload folder="site" value={v.logo_path} onChange={(p) => setV((s) => ({ ...s, logo_path: p }))} hint="Replaces the built-in crest" /></div>
         <div><p className="mb-2 text-sm font-medium text-mist">Hero photo</p><MediaUpload folder="site" aspect="wide" value={v.hero_image_path} onChange={(p) => setV((s) => ({ ...s, hero_image_path: p }))} hint="Optional. Wide stadium photo, at least 1920px" /></div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Contact email" htmlFor="ws-contact_email" error={errors.contact_email}><Input type="email" {...f("contact_email")} /></Field>
-        <Field label="Contact phone" htmlFor="ws-contact_phone" error={errors.contact_phone}><Input type="tel" {...f("contact_phone")} /></Field>
-        <Field label="Address" htmlFor="ws-contact_address" error={errors.contact_address}><Input {...f("contact_address")} /></Field>
-      </div>
       <fieldset className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <legend className="mb-2 text-sm font-semibold">Social links</legend>
         {SOCIALS.map(([k, l]) => (
@@ -91,17 +86,14 @@ export function RulesForm({ initial }: { initial: Rules }) {
         <Checkbox {...c("registration_open")} label="Accept new registrations" description="When off, the registration form is replaced by a closed notice." />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Closes at (IST)" htmlFor="rl-registration_deadline" error={errors.registration_deadline} hint="Optional"><Input type="datetime-local" {...t("registration_deadline")} /></Field>
-          <Field label="Registration ID prefix" htmlFor="rl-registration_prefix" error={errors.registration_prefix} hint={`Next IDs look like ${v.registration_prefix || "KPL27"}-0001`}><Input {...t("registration_prefix")} /></Field>
-          <Field label="Registration fee (₹)" htmlFor="rl-registration_fee" error={errors.registration_fee}><Input type="number" min={1} inputMode="numeric" {...t("registration_fee")} /></Field>
+          <Field label="Registration fee (₹)" htmlFor="rl-registration_fee" error={errors.registration_fee} hint="Includes jersey and food coupon"><Input type="number" min={1} inputMode="numeric" {...t("registration_fee")} /></Field>
           <Field label="Number of teams" htmlFor="rl-max_teams" error={errors.max_teams} hint="New teams are refused past this"><Input type="number" min={2} max={20} {...t("max_teams")} /></Field>
         </div>
       </fieldset>
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold">UPI payment</legend>
         <p className="max-w-2xl text-sm text-steel">
-          Players scan the QR code, pay the fee, and enter the 12-digit UPI reference (UTR) from their payment app.
-          Upload the QR code from the committee&apos;s bank or UPI business app: the UPI ID inside it is filled in below, so phones also get a one-tap pay button.
-          Until a QR code or UPI ID is saved, the form shows an empty QR space and players cannot submit.
+          Upload the committee&apos;s UPI QR code. Players scan it, pay the fee and type the 12-digit UPI reference. Players cannot submit until a QR code or UPI ID is saved.
         </p>
         <PaymentQrUpload
           value={v.payment_qr_path}
@@ -121,15 +113,6 @@ export function RulesForm({ initial }: { initial: Rules }) {
         <legend className="mb-2 text-sm font-semibold">Auction visibility</legend>
         <Checkbox {...c("publish_auction_results")} label="Show live auction and results on the public website" description="Off keeps everything about the auction private until you are ready." />
         <Checkbox {...c("show_auction_prices")} label="Show sale prices publicly" />
-      </fieldset>
-      <fieldset>
-        <legend className="mb-2 text-sm font-semibold">Matches and points</legend>
-        <div className="grid gap-4 sm:grid-cols-4">
-          <Field label="Overs per innings" htmlFor="rl-overs_per_innings" error={errors.overs_per_innings}><Input type="number" min={1} {...t("overs_per_innings")} /></Field>
-          <Field label="Points for a win" htmlFor="rl-points_for_win"><Input type="number" min={0} {...t("points_for_win")} /></Field>
-          <Field label="Points for a tie" htmlFor="rl-points_for_tie"><Input type="number" min={0} {...t("points_for_tie")} /></Field>
-          <Field label="Points for no result" htmlFor="rl-points_for_no_result"><Input type="number" min={0} {...t("points_for_no_result")} /></Field>
-        </div>
       </fieldset>
       <div className="flex justify-end border-t border-line pt-5"><Button type="submit" loading={busy}>Save rules</Button></div>
     </form>

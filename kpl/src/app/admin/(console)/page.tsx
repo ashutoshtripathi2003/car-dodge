@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Gavel, IndianRupee, Download, Upload, UserPlus, Megaphone, CalendarPlus, Shield, ClipboardCheck } from "lucide-react";
+import { Gavel, IndianRupee, Download, Upload, UserPlus, Shield, ClipboardCheck } from "lucide-react";
 import { requireAdmin, can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Panel, PanelHeader, PageHeader, EmptyState } from "@/components/ui/misc";
@@ -60,8 +60,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     can(ctx, "export_players") && { href: "/admin/players#export", label: "Export player data", icon: Download },
     can(ctx, "manage_pool") && { href: "/admin/auction", label: "Prepare the auction pool", icon: Gavel },
     can(ctx, "manage_teams") && { href: "/admin/teams", label: "Manage teams", icon: Shield },
-    can(ctx, "manage_content") && { href: "/admin/news/new", label: "Publish an update", icon: Megaphone },
-    can(ctx, "manage_content") && { href: "/admin/fixtures", label: "Add a fixture", icon: CalendarPlus },
   ].filter(Boolean) as { href: string; label: string; icon: typeof Gavel }[];
 
   return (
