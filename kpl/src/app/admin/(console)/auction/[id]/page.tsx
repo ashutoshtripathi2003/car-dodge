@@ -27,7 +27,7 @@ export default async function PoolPage({ params }: { params: Promise<{ id: strin
     supabase.from("teams").select("id, short_name, name"),
     supabase.from("auction_settings").select("currency_symbol, default_base_price").maybeSingle(),
   ]);
-  const teamName = new Map((teams ?? []).map((t) => [t.id, t.short_name]));
+  const teamName = new Map((teams ?? []).map((t) => [t.id, t.name]));
   const rows: PoolLot[] = (lots ?? []).map((l) => {
     const p = l.players as unknown as { id: string; registration_id: string; full_name: string; playing_role: string; city: string | null };
     return { id: l.id, sequence: l.sequence, status: l.status, base_price: l.base_price, category_id: l.category_id, round: l.round, sold_price: l.sold_price,

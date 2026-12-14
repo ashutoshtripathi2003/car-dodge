@@ -163,8 +163,8 @@ function Spotlight({ state, seconds, sym, isRecord }: { state: RoomState; second
             <div className="mt-[1.6vh] h-[6vh]">
               {leader ? (
                 <motion.div key={leader.id} initial={reduce ? false : { opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-4">
-                  <TeamCrest name={leader.name} shortName={leader.short_name} logoPath={leader.logo_path} primary={leader.primary_color} secondary={leader.secondary_color} className="size-[6vh] text-[1.8vh]" />
-                  <span className="font-display text-[4vh] font-bold" style={{ color: lighten(leader.primary_color) }}>{leader.name}</span>
+                  <TeamCrest name={leader.name} shortName={leader.short_name} logoPath={leader.logo_path} primary={leader.primary_color} secondary={leader.secondary_color} className="size-[9vh] text-[2.4vh]" />
+                  <span className="font-display text-[5vh] font-bold" style={{ color: lighten(leader.primary_color) }}>{leader.name}</span>
                 </motion.div>
               ) : (
                 <p className="text-[2.6vh] text-steel">Waiting for the opening bid</p>
@@ -258,10 +258,10 @@ function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
               leading ? "border-gold bg-gold/15 shadow-[0_0_4vh_-0.5vh_rgba(212,165,55,0.7)]" : "border-white/10 bg-white/[0.03]")}>
               <div aria-hidden className="absolute inset-x-0 top-0 h-[0.5vh]" style={{ background: t.primary_color }} />
               <div className="flex items-center gap-[0.9vw]">
-                <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-[7vh] shrink-0 text-[2vh]" />
+                <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-[10vh] shrink-0 text-[2.6vh]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="truncate font-display text-[2.4vh] font-bold leading-tight">{t.name}</p>
+                    <p className="truncate font-display text-[3.2vh] font-bold leading-tight">{t.name}</p>
                     {leading && (
                       <motion.span initial={reduce ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                         className="shrink-0 rounded-full bg-gold px-[0.6vw] py-[0.2vh] text-[1.5vh] font-bold text-ink">Leading</motion.span>
@@ -308,7 +308,7 @@ function Splash({ last, sym, draw, category, logoUrl, topSale }: { last: NonNull
             <p className="font-display text-[7vh] font-black leading-none">{last.player.full_name}</p>
             {sold && last.team ? (
               <p className="mt-[1.4vh] flex items-center gap-3 font-display text-[4.4vh] font-bold">
-                <TeamCrest name={last.team.name} shortName={last.team.short_name} logoPath={last.team.logo_path} primary={last.team.primary_color} secondary={last.team.secondary_color} className="size-[6vh] text-[1.8vh]" />
+                <TeamCrest name={last.team.name} shortName={last.team.short_name} logoPath={last.team.logo_path} primary={last.team.primary_color} secondary={last.team.secondary_color} className="size-[10vh] text-[2.6vh]" />
                 <span>{last.team.name}</span><span className="text-gold-light tabular">{formatMoney(last.sold_price, sym)}</span>
               </p>
             ) : (
@@ -388,8 +388,8 @@ function CategoryBoard({ board, sym }: { board: RoomBoard; sym: string }) {
           <span className="text-[2.2vh] text-steel">Still to pick</span>
           {board.open_teams.map((t) => (
             <span key={t.id} className="flex items-center gap-[0.6vw] rounded-full bg-white/5 py-[0.5vh] pl-[0.5vh] pr-[1vw] ring-1 ring-white/10">
-              <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.primary_color} className="size-[4vh] text-[1.2vh]" />
-              <span className="font-display text-[2.2vh] font-bold">{t.short_name}</span>
+              <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.primary_color} className="size-[6vh] text-[1.6vh]" />
+              <span className="font-display text-[2.8vh] font-bold">{t.name}</span>
             </span>
           ))}
         </div>
@@ -411,7 +411,7 @@ function BoardCard({ lot, color, sym }: { lot: BoardLot; color: string; sym: str
         {garage && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[0.8vh] border-[0.4vh] border-danger px-[1vw] font-display text-[4vh] font-black text-danger">GARAGE</span>}
         {sold && lot.team && (
           <div className="absolute inset-x-0 bottom-0 p-[1.2vh]" style={{ background: `linear-gradient(transparent, ${lot.team.primary_color}ee)` }}>
-            <p className="font-display text-[2.8vh] font-black leading-none">{lot.team.short_name}</p>
+            <p className="truncate font-display text-[2.6vh] font-black leading-tight">{lot.team.name}</p>
             <p className="font-display text-[2.4vh] font-bold tabular text-gold-light">{formatMoney(lot.sold_price, sym)}{lot.assigned && <span className="ml-2 text-[1.6vh] font-normal text-paper/80">average</span>}</p>
           </div>
         )}

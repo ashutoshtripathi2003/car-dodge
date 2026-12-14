@@ -139,7 +139,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
                 </div>
 
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.short_name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
+                  <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
                   <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}>{draw ? <><Warehouse className="size-4" aria-hidden /> Send to garage</> : <><UserX className="size-4" aria-hidden /> Unsold</>}</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid === null} onClick={() => setPending({ kind: "undo" })}><Undo2 className="size-4" aria-hidden /> Undo last bid</Button>
                   <Button variant="ghost" disabled={busy || !live} onClick={() => send({ cmd: "reset_timer", auction: auctionId }, "Clock restarted.")}><Timer className="size-4" aria-hidden /> Restart clock</Button>
@@ -190,7 +190,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
               const leading = lot?.current_team_id === t.id;
               return (
                 <li key={t.id} className={cn("flex items-center gap-3 px-4 py-2.5", leading && "bg-gold/[0.07]")}>
-                  <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-10 text-xs" />
+                  <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-12 text-xs" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{t.name}</p>
                     <p className="text-xs text-steel tabular">{formatMoney(t.purse_remaining, sym)} left, {t.players_bought}/{t.squad_limit} players</p>
@@ -256,7 +256,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
       {pending?.kind === "sell" && lot && leader && (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} confirmLabel={`Sell for ${formatMoney(lot.current_bid, sym)}`}
           title={`Sell ${cur!.player.full_name} to ${leader.name}?`}
-          description={`${formatMoney(lot.current_bid, sym)} comes out of ${leader.short_name}'s purse, leaving ${formatMoney(leader.purse_remaining - (lot.current_bid ?? 0), sym)}. The sale can only be reversed by a Super Admin.`}
+          description={`${formatMoney(lot.current_bid, sym)} comes out of ${leader.name}'s purse, leaving ${formatMoney(leader.purse_remaining - (lot.current_bid ?? 0), sym)}. The sale can only be reversed by a Super Admin.`}
           onConfirm={() => send({ cmd: "sell", lot: lot.id, amount: lot.current_bid!, team: leader.id }, `SOLD to ${leader.name}.`, () => setPending(null))} />
       )}
       {pending?.kind === "unsold" && lot && (draw ? (
@@ -287,7 +287,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
       )}
       {pending?.kind === "undo" && lot && (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" requireReason reasonLabel="Reason (kept in the audit log)" confirmLabel="Undo bid"
-          title={`Undo ${leader?.short_name ?? "the"} bid of ${formatMoney(lot.current_bid, sym)}?`} description="The previous bid becomes the highest again."
+          title={`Undo ${leader?.name ?? "the"} bid of ${formatMoney(lot.current_bid, sym)}?`} description="The previous bid becomes the highest again."
           onConfirm={(reason) => send({ cmd: "cancel_bid", lot: lot.id, reason }, "Last bid cancelled.", () => setPending(null))} />
       )}
       {pending?.kind === "withdraw" && lot && (
@@ -507,7 +507,7 @@ function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | nul
                 {l.status === "sold" && l.team && (
                   <span className="flex items-center gap-1.5 text-xs text-steel">
                     <span className="size-2 rounded-full" style={{ background: l.team.primary_color }} aria-hidden />
-                    {l.team.short_name}, {formatMoney(l.sold_price, sym)}{l.assigned && " (given at average)"}
+                    {l.team.name}, {formatMoney(l.sold_price, sym)}{l.assigned && " (given at average)"}
                   </span>
                 )}
                 {l.status === "unsold" && <span className="block text-xs text-steel">Round {l.round} went unsold</span>}
@@ -522,7 +522,7 @@ function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | nul
       </ul>
       <div className="border-t border-line px-5 py-3 text-sm">
         {board.open_teams.length ? (
-          <p className="text-steel">Still need a {board.category.name} player: <span className="text-mist">{board.open_teams.map((t) => t.short_name).join(", ")}</span></p>
+          <p className="text-steel">Still need a {board.category.name} player: <span className="text-mist">{board.open_teams.map((t) => t.name).join(", ")}</span></p>
         ) : (
           <p className="text-success">Every team has its {board.category.name} player.</p>
         )}
