@@ -62,8 +62,8 @@ export function TeamForm({ id, initial }: { id?: string; initial: TeamFormValues
         <Field label="Description" htmlFor="tm-description" error={errors.description} className="sm:col-span-2 lg:col-span-4"><Textarea rows={3} {...f("description")} /></Field>
       </div>
       <div>
-        <p className="mb-2 text-sm font-medium text-mist">Logo</p>
-        <MediaUpload folder="teams" value={v.logo_path} onChange={(p) => setV((s) => ({ ...s, logo_path: p }))} label="Upload logo" hint="Square PNG with a transparent background works best." />
+        <p className="mb-2 text-sm font-medium text-mist">Owner photo</p>
+        <MediaUpload folder="teams" value={v.logo_path} onChange={(p) => setV((s) => ({ ...s, logo_path: p }))} label="Upload owner photo" hint="A clear photo of the owner's face. Shown in a circle on the big screen and the Teams page. A team logo also works." />
       </div>
       <fieldset className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Owner and representative</legend>

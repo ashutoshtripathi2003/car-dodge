@@ -24,7 +24,7 @@ export default async function SettingsPage() {
       <PageHeader title="Settings" description={superAdmin ? "Website, registration, auction and security settings." : "Website content settings. Registration, auction and security rules are managed by a Super Admin."} />
       <div className="space-y-6">
         <Panel>
-          <PanelHeader title="Website" description="Tournament identity, hero, contact details and social links." />
+          <PanelHeader title="Website" description="Tournament name, dates, home page and social links." />
           <div className="p-5"><WebsiteForm initial={{
             tournament_name: s.tournament_name, short_name: s.short_name, season: s.season, tournament_starts_at: isoToIstLocal(s.tournament_starts_at),
             hero_headline: s.hero_headline, hero_subtext: s.hero_subtext, hero_image_path: s.hero_image_path, logo_path: s.logo_path, venue: s.venue, city: s.city,
@@ -35,7 +35,7 @@ export default async function SettingsPage() {
         {superAdmin && (
           <>
             <Panel>
-              <PanelHeader title="Registration and tournament rules" />
+              <PanelHeader title="Registration" />
               <div className="p-5"><RulesForm initial={{
                 registration_open: s.registration_open, registration_deadline: isoToIstLocal(s.registration_deadline), registration_prefix: s.registration_prefix,
                 registration_fee: String(s.registration_fee), upi_id: s.upi_id ?? "", upi_payee_name: s.upi_payee_name ?? "", payment_qr_path: s.payment_qr_path, max_teams: String(s.max_teams),

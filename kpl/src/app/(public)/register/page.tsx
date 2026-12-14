@@ -22,16 +22,11 @@ export default async function RegisterPage() {
         title="Player registration"
         intro={
           open
-            ? `Register for the ${s.short_name} ${s.season} player auction. It takes about five minutes: keep a recent photo ready and pay the ₹${s.registration_fee.toLocaleString("en-IN")} fee.`
+            ? `Register for the ${s.short_name} ${s.season} player auction. The ₹${s.registration_fee.toLocaleString("en-IN")} player registration fee includes your jersey and player food coupon.`
             : "Registrations are closed for this season."
         }
       >
-        <div className="mt-6 flex flex-wrap gap-x-8 gap-y-2 text-sm text-mist">
-          {s.registration_deadline && open && <p>Closes {formatDateTime(s.registration_deadline)}</p>}
-          <Link href="/register/status" className="text-gold-light underline-offset-4 hover:underline">
-            Already registered? Check your status
-          </Link>
-        </div>
+        {s.registration_deadline && open && <p className="mt-6 text-sm text-mist">Closes {formatDateTime(s.registration_deadline)}</p>}
       </PageHero>
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
         {open ? (
@@ -49,11 +44,11 @@ export default async function RegisterPage() {
           <div className="max-w-xl">
             <h2 className="font-display text-4xl font-extrabold">Registrations are closed</h2>
             <p className="mt-3 text-mist">
-              The window for new player registrations has ended. If you have already registered you can still check your application.
+              The window for new player registrations has ended. See you at the auction.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/register/status" className={buttonClass("gold", "lg")}>Check registration status</Link>
-              <Link href="/news" className={buttonClass("outline", "lg")}>Read the latest news</Link>
+              <Link href="/important-dates" className={buttonClass("gold", "lg")}>Important dates</Link>
+              <Link href="/teams" className={buttonClass("outline", "lg")}>Meet the teams</Link>
             </div>
           </div>
         )}

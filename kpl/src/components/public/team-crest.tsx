@@ -19,7 +19,7 @@ export function TeamCrest({
   const url = publicStorageUrl(logoPath);
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={`${name} logo`} className={cn("size-14 object-contain", className)} />;
+    return <img src={url} alt={name} className={cn("size-14 rounded-full object-cover", className)} style={{ boxShadow: `0 0 0 3px ${primary ?? "#D4A537"}` }} />;
   }
   return (
     <span

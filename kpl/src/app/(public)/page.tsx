@@ -9,7 +9,7 @@ import { Section, SectionTitle } from "@/components/public/section";
 import { TeamCrest } from "@/components/public/team-crest";
 import { PlayerAvatar } from "@/components/public/player-avatar";
 import {
-  getAnnouncements, getAuctionResults, getLiveAuction, getAuctionSettingsPublic, getPublicStats, getSiteSettings, getSponsors, getTeams,
+  getAuctionResults, getLiveAuction, getAuctionSettingsPublic, getPublicStats, getSiteSettings, getSponsors, getTeams,
   registrationIsOpen,
 } from "@/lib/public-data";
 import { publicStorageUrl } from "@/lib/env";
@@ -20,17 +20,15 @@ import { signPaths } from "@/lib/storage";
 export const revalidate = 60;
 
 const JOURNEY = [
-  { title: "Register", text: "Complete the four-step online form and receive your Registration ID instantly." },
-  { title: "Verification", text: "The organising committee reviews every application and approves eligible players." },
-  { title: "Auction", text: "Approved players enter the auction pool. Franchises bid live to build their squads." },
-  { title: "Season", text: "Squads take the field from 23 January 2027 for the league and the playoffs." },
+  { title: "Register", text: "Fill in the short form and pay the fee by UPI. It covers your jersey and player food coupon." },
+  { title: "Auction", text: "Team owners bid live for every player, category by category." },
+  { title: "Match day", text: "Squads take the field for KPL 2027." },
 ];
 
 export default async function HomePage() {
-  const [settings, stats, news, teams, sponsors, auctionSettings, results] = await Promise.all([
+  const [settings, stats, teams, sponsors, auctionSettings, results] = await Promise.all([
     getSiteSettings(),
     getPublicStats(),
-    getAnnouncements(6),
     getTeams(),
     getSponsors(),
     getAuctionSettingsPublic(),
@@ -43,7 +41,11 @@ export default async function HomePage() {
     .sort((a, b) => Number(b.sold_price ?? 0) - Number(a.sold_price ?? 0))
     .slice(0, 6);
   const photos = await signPaths("player-photos", featured.map((f) => f.photo_path), 86400);
-  const [lead, ...restNews] = news;
+  const dates = [
+    settings.registration_deadline && { k: "Registration closes", v: formatDate(settings.registration_deadline, { weekday: "short" }) },
+    settings.auction_date && { k: "Player auction", v: formatDate(settings.auction_date, { weekday: "short" }) },
+    settings.tournament_starts_at && { k: "First ball", v: formatDate(settings.tournament_starts_at, { weekday: "short" }) },
+  ].filter(Boolean) as { k: string; v: string }[];
 
   return (
     <>
@@ -62,8 +64,8 @@ export default async function HomePage() {
             <Link href="/register" className={buttonClass("gold", "lg")}>
               {open ? "Register as a player" : "Registration details"}
             </Link>
-            <Link href="/auction" className={buttonClass("outline", "lg")}>
-              The player auction
+            <Link href="/rules" className={buttonClass("outline", "lg")}>
+              Rules
             </Link>
           </div>
 
@@ -75,12 +77,11 @@ export default async function HomePage() {
               </p>
               <Countdown target={settings.tournament_starts_at} />
             </div>
-            <dl className="grid grid-cols-3 gap-6 lg:justify-self-end">
-              {[
+            <dl className="grid grid-cols-2 gap-10 lg:justify-self-end">
+              {([
                 ["Players registered", stats.registrations],
-                ["Approved", stats.approved],
-                ["Franchises", stats.teams],
-              ].map(([k, v]) => (
+                ...(stats.teams > 0 ? [["Teams", stats.teams]] : []),
+              ] as [string, number][]).map(([k, v]) => (
                 <div key={k as string}>
                   <dt className="text-xs text-steel sm:text-sm">{k}</dt>
                   <dd className="font-display text-4xl font-extrabold tabular sm:text-5xl">{v}</dd>
@@ -91,54 +92,23 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* NEWS */}
-      <Section>
-        <SectionTitle
-          title="Latest from KPL"
-          intro="Official announcements from the organising committee."
-          action={
-            <Link href="/news" className={buttonClass("outline", "md")}>
-              All news & updates
-            </Link>
-          }
-        />
-        {news.length === 0 ? (
-          <p className="text-steel">Announcements will appear here as the season approaches.</p>
-        ) : (
-          <div className="grid gap-10 lg:grid-cols-[1.2fr_1fr]">
-            {lead && (
-              <Link href={`/news/${lead.slug}`} className="group relative flex min-h-80 flex-col justify-end overflow-hidden rounded-2xl border border-line bg-night p-7">
-                {lead.cover_path && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={publicStorageUrl(lead.cover_path)!} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40 transition duration-500 group-hover:scale-[1.03]" />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
-                <div className="relative">
-                  <div className="mb-3 flex items-center gap-2">
-                    <Badge tone={lead.category === "notice" ? "ember" : "gold"}>{label(lead.category)}</Badge>
-                    <span className="text-sm text-steel">{formatDate(lead.published_at)}</span>
-                  </div>
-                  <h3 className="font-display text-4xl font-bold leading-tight group-hover:text-gold-light">{lead.title}</h3>
-                  {lead.excerpt && <p className="mt-2 max-w-lg text-mist">{lead.excerpt}</p>}
-                </div>
-              </Link>
-            )}
-            <ul className="divide-y divide-line border-y border-line">
-              {restNews.map((n) => (
-                <li key={n.id}>
-                  <Link href={`/news/${n.slug}`} className="group grid grid-cols-[5.5rem_1fr] gap-4 py-5">
-                    <span className="text-sm text-steel">{formatDate(n.published_at, { year: undefined })}</span>
-                    <span>
-                      <span className="block font-semibold leading-snug group-hover:text-gold-light">{n.title}</span>
-                      <span className="mt-1 block text-sm text-steel">{label(n.category)}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+      {/* KEY DATES */}
+      {dates.length > 0 && (
+        <Section className="py-14 sm:py-16">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 className="font-display text-4xl font-extrabold sm:text-5xl">Key dates</h2>
+            <Link href="/important-dates" className="text-sm font-semibold text-gold-light underline-offset-4 hover:underline">All important dates</Link>
           </div>
-        )}
-      </Section>
+          <ol className="mt-8 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:[grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ "--n": dates.length } as React.CSSProperties}>
+            {dates.map((d) => (
+              <li key={d.k} className="bg-night p-7">
+                <p className="text-sm text-steel">{d.k}</p>
+                <p className="mt-2 font-display text-3xl font-black leading-tight text-metal">{d.v}</p>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
 
       {/* REGISTRATION */}
       <div className="relative overflow-hidden border-y border-line bg-night">
@@ -150,23 +120,25 @@ export default async function HomePage() {
               <p className="mt-5 max-w-md text-mist">
                 {open
                   ? `Registration is open${settings.registration_deadline ? ` until ${formatDateTime(settings.registration_deadline)}` : ""}. It takes about five minutes — keep a recent photograph ready.`
-                  : "Registration is currently closed. Follow News & Updates for the next window."}
+                  : "Registration is closed for this season. See you at the auction."}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/register" className={buttonClass("gold", "lg")}>
                   {open ? "Start registration" : "Registration details"}
                 </Link>
-                <Link href="/register/status" className={buttonClass("ghost", "lg")}>
-                  Check your status
+                <Link href="/rules" className={buttonClass("ghost", "lg")}>
+                  Read the rules
                 </Link>
               </div>
             </div>
-            <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2">
+            <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line">
               {JOURNEY.map((s, i) => (
-                <li key={s.title} className="bg-ink/90 p-6">
-                  <span className="font-display text-5xl font-black text-metal">{i + 1}</span>
-                  <h3 className="mt-2 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-1 text-sm text-steel">{s.text}</p>
+                <li key={s.title} className="flex items-center gap-6 bg-ink/90 p-6">
+                  <span className="w-10 shrink-0 font-display text-5xl font-black text-metal">{i + 1}</span>
+                  <span>
+                    <h3 className="text-lg font-semibold">{s.title}</h3>
+                    <p className="mt-1 text-sm text-steel">{s.text}</p>
+                  </span>
                 </li>
               ))}
             </ol>
@@ -184,7 +156,7 @@ export default async function HomePage() {
             </div>
             <h2 className="mt-4 font-display text-5xl font-extrabold leading-[0.95] sm:text-6xl">Every franchise. One purse. No second chances.</h2>
             <p className="mt-4 max-w-lg text-mist">
-              Approved players go under the hammer in a live auction run on this platform. Every bid is recorded and no team can spend beyond its purse.
+              Every registered player goes under the hammer in a live auction. Every bid is recorded and no team can spend beyond its purse.
             </p>
             <Link href="/auction" className={buttonClass("outline", "lg", "mt-8")}>
               How the auction works
@@ -258,17 +230,6 @@ export default async function HomePage() {
         </Section>
       )}
 
-      {/* TOURNAMENT INFO */}
-      <div className="border-t border-line">
-        <Section>
-          <div className="grid gap-10 md:grid-cols-3">
-            <InfoLink href="/about/format" title="Tournament format" text="Round-robin league followed by playoffs and the KPL 2027 Final." />
-            <InfoLink href="/about/eligibility" title="Who can play" text="Eligibility criteria, documents and the verification process." />
-            <InfoLink href="/about/rules" title="Rules & regulations" text="Playing conditions, squad rules and the code of conduct." />
-          </div>
-        </Section>
-      </div>
-
       {/* SPONSORS */}
       {sponsors.length > 0 && (
         <div className="border-t border-line bg-night/50">
@@ -312,14 +273,5 @@ function Fact({ icon, k, v }: { icon: React.ReactNode; k: string; v: string }) {
       </dt>
       <dd className="mt-2 font-display text-2xl font-bold leading-tight">{v}</dd>
     </div>
-  );
-}
-
-function InfoLink({ href, title, text }: { href: string; title: string; text: string }) {
-  return (
-    <Link href={href} className="group block border-l-2 border-gold/40 pl-5 transition hover:border-gold">
-      <h3 className="font-display text-3xl font-bold group-hover:text-gold-light">{title}</h3>
-      <p className="mt-2 text-steel">{text}</p>
-    </Link>
   );
 }

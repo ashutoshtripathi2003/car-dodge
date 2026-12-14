@@ -8,7 +8,7 @@ import { storageKey } from "@/lib/file-paths";
 import { auditAs, clientIp, rateLimit } from "@/lib/request";
 import { friendlyError, type ActionResult } from "@/lib/errors";
 import { getSiteSettings, registrationIsOpen } from "@/lib/public-data";
-import { fieldErrors, registrationSchema, statusLookupSchema, UPLOAD_RULES, type UploadKind } from "@/lib/validation";
+import { fieldErrors, registrationSchema, UPLOAD_RULES, type UploadKind } from "@/lib/validation";
 
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -45,7 +45,9 @@ export async function requestUploadUrl(
   if (!registrationIsOpen(await getSiteSettings())) return { ok: false, error: "Registrations are closed." };
 
   const ip = await clientIp();
-  if (!(await rateLimit("reg-upload", ip, 40, 3600))) {
+  // Mobile networks put many phones behind one address, so the limits allow
+  // a crowd of players registering together while still stopping floods.
+  if (!(await rateLimit("reg-upload", ip, 150, 3600))) {
     return { ok: false, error: "Too many uploads from this connection. Wait an hour and try again." };
   }
 
@@ -94,8 +96,8 @@ export async function submitRegistration(
   const { submission_token: token, photo, payment_proof, ...details } = parsed.data;
 
   const ip = await clientIp();
-  if (!(await rateLimit("reg-submit", ip, 8, 3600))) {
-    return { ok: false, error: "Too many registrations from this connection. Wait an hour and try again." };
+  if (!(await rateLimit("reg-submit", ip, 40, 3600))) {
+    return { ok: false, error: "Too many registrations from this connection. Try again in an hour, or switch between mobile data and Wi-Fi." };
   }
 
   const photoRule = UPLOAD_RULES.photo;
@@ -132,40 +134,4 @@ export async function submitRegistration(
     await auditAs(null, "registration.submitted", "player", result.player_id, { registration_id: result.registration_id, ip });
   }
   return { ok: true, data: { registration_id: result.registration_id, submitted_at: result.created_at } };
-}
-
-export interface StatusResult {
-  registration_id: string;
-  full_name: string;
-  jersey_name: string | null;
-  tshirt_size: string | null;
-  status: string;
-  payment_status: string;
-  payment_note: string | null;
-  status_reason: string | null;
-  submitted_at: string;
-  reviewed_at: string | null;
-  auction_eligible: boolean;
-}
-
-export async function lookupStatus(
-  _prev: ActionResult<StatusResult> | null,
-  form: FormData,
-): Promise<ActionResult<StatusResult>> {
-  const parsed = statusLookupSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { ok: false, error: "Check the highlighted details.", fieldErrors: fieldErrors(parsed.error) };
-
-  const ip = await clientIp();
-  if (!(await rateLimit("reg-status", ip, 10, 900))) {
-    return { ok: false, error: "Too many attempts. Wait 15 minutes and try again." };
-  }
-  const { data, error } = await createAdminClient().rpc("check_registration_status", {
-    p_registration_id: parsed.data.registration_id,
-    p_flat: parsed.data.flat_number,
-  });
-  if (error) return { ok: false, error: friendlyError(error) };
-  if (!data) {
-    return { ok: false, error: "We couldn't find a registration with those details. Check your Registration ID and flat number." };
-  }
-  return { ok: true, data: data as StatusResult };
 }

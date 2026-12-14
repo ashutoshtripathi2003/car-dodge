@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Download, FileText, ImageDown, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Copy, FileText, ImageDown, ImageUp, Loader2, QrCode, Smartphone, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
 import { cn } from "@/components/ui/cn";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { downloadAcknowledgement } from "@/lib/ack-pdf";
 import { shrinkImage } from "@/lib/shrink-image";
 import { putToSignedUrl } from "@/lib/upload-client";
 import { readUpiQrFromUrl, upiPayLink } from "@/lib/upi-qr";
@@ -141,7 +140,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
     setDone(res.data!);
   }
 
-  if (done) return <Confirmation done={done} details={d} setup={setup} />;
+  if (done) return <Confirmation details={d} setup={setup} />;
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-12">
@@ -151,10 +150,10 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           <Field label="Full name" htmlFor="reg-full_name" required error={errors.full_name} className="sm:col-span-2">
             <Input {...aria("full_name")} autoComplete="name" value={d.full_name} onChange={set("full_name")} />
           </Field>
-          <Field label="Flat number" htmlFor="reg-flat_number" required error={errors.flat_number} hint="Wing and flat, for example B-1203">
+          <Field label="Flat number" htmlFor="reg-flat_number" required error={errors.flat_number} hint="For example B-1203">
             <Input {...aria("flat_number")} autoComplete="off" autoCapitalize="characters" value={d.flat_number} onChange={set("flat_number")} />
           </Field>
-          <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters, printed in capitals">
+          <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters">
             <Input
               {...aria("jersey_name")}
               autoComplete="off"
@@ -189,7 +188,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               id="reg-photo"
               title="Your photo"
               required
-              hint="A clear, recent photo of your face. JPG, PNG or WebP up to 10 MB. It is shown on the big screen at the auction."
+              hint="A clear photo of your face, up to 10 MB."
               kind="photo"
               token={token}
               value={photo}
@@ -209,7 +208,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             htmlFor="reg-payment_utr"
             required
             error={errors.payment_utr}
-            hint="The 12-digit number in your UPI app's payment details, called UPI Ref No., UTR or UPI transaction ID"
+            hint="The 12-digit UPI Ref No. shown in your UPI app after paying"
           >
             <Input
               {...aria("payment_utr")}
@@ -225,7 +224,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           <UploadBox
             id="reg-payment_proof"
             title="Payment screenshot"
-            hint="Optional. The committee verifies every payment with the bank using the reference number above."
+            hint="Optional"
             kind="payment_proof"
             token={token}
             value={proof}
@@ -246,8 +245,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
             description={
               <>
-                Read the <Link className="text-gold-light underline underline-offset-2" href="/about/rules" target="_blank">tournament rules</Link>.
-                Your flat number, payment details and photo are kept private.
+                Read the <Link className="text-gold-light underline underline-offset-2" href="/rules" target="_blank">tournament rules</Link>.
               </>
             }
           />
@@ -371,17 +369,12 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
   return (
     <div className="mt-6 grid gap-6 rounded-2xl border border-line bg-night/60 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
       <div className="space-y-4">
-        {ready ? (
-          <p className="text-mist">
-            Pay exactly <span className="font-semibold text-paper">₹{fee}</span> to the KPL committee with any UPI app: Google Pay, PhonePe, Paytm or your bank&rsquo;s app.
-            Type <span className="font-semibold text-paper">{fee}</span> if the app asks for the amount.
-          </p>
-        ) : (
-          <p className="text-mist">
-            The registration fee is <span className="font-semibold text-paper">₹{fee}</span>. The committee is adding the payment QR code here shortly.
-            You can fill in your details now and submit once it appears.
-          </p>
-        )}
+        <div className="rounded-xl border border-gold/30 bg-gold/5 p-4">
+          <p className="font-display text-3xl font-extrabold text-gold-light tabular">₹{fee}</p>
+          <p className="mt-1 text-paper">Player registration fee</p>
+          <p className="mt-0.5 text-sm text-mist">Includes your KPL jersey and player food coupon.</p>
+        </div>
+        {!ready && <p className="text-sm text-mist">The payment QR code is coming soon. You can fill in your details now and submit once it appears.</p>}
         {payLink && (
           <div className="space-y-2 sm:hidden">
             <a href={payLink} onClick={openedApp} className={buttonClass("gold", "lg", "w-full")}>
@@ -395,19 +388,10 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
           </div>
         )}
         {ready && (
-          <div className="space-y-3 text-sm">
-            <div>
-              <h3 className="font-semibold text-paper">Paying on a computer or another phone</h3>
-              <p className="mt-0.5 text-mist">Scan the QR code with your UPI app.</p>
-            </div>
-            <div>
-              <h3 className="font-semibold text-paper">{payLink ? "Or, on this phone" : "Paying on this phone"}</h3>
-              <p className="mt-0.5 text-mist">
-                Tap <span className="text-paper">Save QR code</span>. Open your UPI app, tap <span className="text-paper">Scan</span>, tap the gallery icon and choose the saved QR.
-                {upiId && <> Or copy the UPI ID below and choose <span className="text-paper">Pay to UPI ID</span> in your app.</>}
-              </p>
-            </div>
-          </div>
+          <p className="text-sm text-mist">
+            Scan the QR code with any UPI app and pay <span className="text-paper">₹{fee}</span>. Paying on this phone? Tap <span className="text-paper">Save QR code</span> and
+            choose it from the gallery in your UPI app&rsquo;s scanner.
+          </p>
         )}
         {upiId && (
           <dl className="grid gap-1 text-sm">
@@ -421,11 +405,6 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
             <dt className="mt-2 text-steel">Name shown in your app</dt>
             <dd className="text-paper">{setup.payeeName}</dd>
           </dl>
-        )}
-        {ready && (
-          <p className="text-sm text-steel">
-            After paying, open the payment in your UPI app and copy the 12-digit reference number into the box below.
-          </p>
         )}
       </div>
       <figure className="mx-auto w-52 shrink-0 sm:w-48">
@@ -579,48 +558,23 @@ function UploadBox({
   );
 }
 
-function Confirmation({
-  done, details, setup,
-}: {
-  done: { registration_id: string; submitted_at: string };
-  details: Details;
-  setup: RegistrationSetup;
-}) {
+function Confirmation({ details, setup }: { details: Details; setup: RegistrationSetup }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "start" });
     ref.current?.focus();
   }, []);
-  const ack = useMemo(
-    () => ({
-      registration_id: done.registration_id,
-      submitted_at: done.submitted_at,
-      full_name: details.full_name.trim().replace(/\s+/g, " "),
-      flat_number: details.flat_number.trim().toUpperCase(),
-      jersey_name: details.jersey_name.trim().toUpperCase(),
-      tshirt_size: details.tshirt_size,
-      payment: `Rs ${setup.fee}, UPI reference ${details.payment_utr.replace(/\D/g, "")}`,
-      payment_status: "pending",
-      tournament: setup.tournament,
-    }),
-    [done, details, setup],
-  );
   return (
     <div ref={ref} tabIndex={-1} className="mx-auto max-w-2xl scroll-mt-32 text-center outline-none" role="status">
       <CheckCircle2 className="mx-auto size-14 text-success" aria-hidden />
       <h2 className="mt-5 font-display text-5xl font-extrabold">Registration received</h2>
-      <p className="mt-3 text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. Your Registration ID is</p>
-      <p className="mt-4 font-display text-7xl font-black tracking-wide text-metal tabular sm:text-8xl">{done.registration_id}</p>
+      <p className="mt-3 text-lg text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. You are registered for {setup.tournament}.</p>
       <p className="mx-auto mt-6 max-w-lg text-sm text-steel">
-        The committee will check your payment with the bank and then review your registration. Save this ID: with your flat number it lets you check your status at any time.
+        The committee will check your ₹{setup.fee.toLocaleString("en-IN")} payment and confirm your place in the player auction. Nothing more to do for now.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <Button size="lg" onClick={() => downloadAcknowledgement(ack)}>
-          <Download className="size-4" aria-hidden /> Download acknowledgement
-        </Button>
-        <Link href="/register/status" className={buttonClass("outline", "lg")}>
-          Check registration status
-        </Link>
+        <Link href="/important-dates" className={buttonClass("gold", "lg")}>Important dates</Link>
+        <Link href="/" className={buttonClass("outline", "lg")}>Back to home</Link>
       </div>
     </div>
   );

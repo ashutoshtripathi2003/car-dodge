@@ -32,14 +32,11 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
   {
-    title: "Tournament",
+    title: "Website",
     items: [
-      { href: "/admin/fixtures", label: "Fixtures and results", icon: "calendar", any: ["manage_content"] },
-      { href: "/admin/news", label: "News and updates", icon: "megaphone", any: ["manage_content"] },
-      { href: "/admin/pages", label: "Website pages", icon: "file", any: ["manage_content"] },
+      { href: "/admin/pages", label: "Rules and dates", icon: "file", any: ["manage_content"] },
       { href: "/admin/gallery", label: "Gallery", icon: "image", any: ["manage_content"] },
       { href: "/admin/sponsors", label: "Sponsors", icon: "star", any: ["manage_content"] },
-      { href: "/admin/messages", label: "Messages", icon: "inbox", any: ["manage_content"] },
     ],
   },
   {

@@ -42,8 +42,12 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
   const minNext = cur?.min_next_bid ?? null;
   const [amountFor, setAmountFor] = useState<string | null>(null);
   const key = lot ? `${lot.id}:${lot.round}:${lot.current_bid}` : null;
-  if (key !== amountFor) { setAmountFor(key); setAmount(minNext); }
+  // What the auctioneer is typing in the amount box, kept as text while they type.
+  const [draft, setDraft] = useState<string | null>(null);
+  if (key !== amountFor) { setAmountFor(key); setAmount(minNext); setDraft(null); }
   const bidAmount = amount ?? minNext ?? 0;
+  const tooLow = minNext !== null && bidAmount < minNext;
+  const step = (to: number) => { setDraft(null); setAmount(to); };
   const clockOut = Boolean(state?.settings.block_bids_after_timer && live && seconds === 0);
 
   const send = (cmd: RoomCommand, ok?: string, after?: () => void) => start(async () => {
@@ -68,6 +72,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
     if (lot.current_team_id === t.id) return "Highest bidder";
     if (t.category_full) return draw ? "Already has a player from this category" : "Category quota reached";
     if (t.players_bought >= t.squad_limit) return "Squad full";
+    if (tooLow) return `Bid must be at least ${formatMoney(minNext!, sym)}`;
     if (bidAmount > t.max_bid) return `Can bid up to ${formatMoney(t.max_bid, sym)}`;
     return null;
   };
@@ -134,7 +139,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
                 </div>
 
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.short_name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
+                  <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
                   <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}>{draw ? <><Warehouse className="size-4" aria-hidden /> Send to garage</> : <><UserX className="size-4" aria-hidden /> Unsold</>}</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid === null} onClick={() => setPending({ kind: "undo" })}><Undo2 className="size-4" aria-hidden /> Undo last bid</Button>
                   <Button variant="ghost" disabled={busy || !live} onClick={() => send({ cmd: "reset_timer", auction: auctionId }, "Clock restarted.")}><Timer className="size-4" aria-hidden /> Restart clock</Button>
@@ -161,15 +166,23 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
 
         {/* Team bidding */}
         <Panel>
-          <PanelHeader title="Bids" description={state.settings.allow_jump_bids ? "Set the amount, then press the bidding team." : "Each bid is the next increment."} />
+          <PanelHeader title="Bids" description={state.settings.allow_jump_bids ? "Type or set the amount, then press the bidding team." : "Each bid is the next increment."} />
           <div className="border-b border-line px-5 py-3">
             <p className="text-xs text-steel" id="bid-amount-label">Bid amount</p>
             <div className="mt-1 flex items-center gap-2">
-              <Button size="sm" variant="ghost" aria-label="Lower bid amount" disabled={!cur || !state.settings.allow_jump_bids || bidAmount <= (minNext ?? 0)} onClick={() => setAmount(Math.max(minNext ?? 0, bidAmount - (cur?.increment ?? 0)))}><Minus className="size-4" /></Button>
-              <output aria-labelledby="bid-amount-label" className="min-w-0 flex-1 text-center font-display text-3xl tabular">{cur ? formatMoney(bidAmount, sym) : "—"}</output>
-              <Button size="sm" variant="ghost" aria-label="Raise bid amount" disabled={!cur || !state.settings.allow_jump_bids} onClick={() => setAmount(bidAmount + (cur?.increment ?? 0))}><Plus className="size-4" /></Button>
+              <Button size="sm" variant="ghost" aria-label="Lower bid amount" disabled={!cur || !state.settings.allow_jump_bids || bidAmount <= (minNext ?? 0)} onClick={() => step(Math.max(minNext ?? 0, bidAmount - (cur?.increment ?? 0)))}><Minus className="size-4" /></Button>
+              <input aria-labelledby="bid-amount-label" inputMode="numeric" autoComplete="off"
+                readOnly={!cur || !state.settings.allow_jump_bids}
+                value={cur ? (draft ?? String(bidAmount)) : ""} placeholder="—"
+                onChange={(e) => { const digits = e.target.value.replace(/\D/g, "").slice(0, 12); setDraft(digits); setAmount(digits ? Number(digits) : minNext); }}
+                onBlur={() => setDraft(null)}
+                className={cn("h-12 min-w-0 flex-1 rounded-lg border bg-night/60 text-center font-display text-3xl tabular outline-none focus-visible:border-gold read-only:border-transparent read-only:bg-transparent",
+                  tooLow ? "border-danger" : "border-line")} />
+              <Button size="sm" variant="ghost" aria-label="Raise bid amount" disabled={!cur || !state.settings.allow_jump_bids} onClick={() => step(bidAmount + (cur?.increment ?? 0))}><Plus className="size-4" /></Button>
             </div>
-            {cur && bidAmount !== minNext && <button className="mt-1 text-xs text-gold underline-offset-2 hover:underline" onClick={() => setAmount(minNext)}>Back to minimum {formatMoney(minNext, sym)}</button>}
+            {cur && state.settings.allow_jump_bids && <p className="mt-1 text-xs text-steel">Type any amount to jump, such as straight from ₹500 to ₹1,000.</p>}
+            {cur && tooLow && <p role="alert" className="mt-1 text-xs text-danger">The next bid must be at least {formatMoney(minNext!, sym)}.</p>}
+            {cur && bidAmount !== minNext && <button className="mt-1 text-xs text-gold underline-offset-2 hover:underline" onClick={() => step(minNext!)}>Back to minimum {formatMoney(minNext!, sym)}</button>}
           </div>
           <ul className="divide-y divide-line/60">
             {state.teams.map((t) => {
@@ -177,7 +190,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
               const leading = lot?.current_team_id === t.id;
               return (
                 <li key={t.id} className={cn("flex items-center gap-3 px-4 py-2.5", leading && "bg-gold/[0.07]")}>
-                  <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-10 text-xs" />
+                  <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-12 text-xs" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{t.name}</p>
                     <p className="text-xs text-steel tabular">{formatMoney(t.purse_remaining, sym)} left, {t.players_bought}/{t.squad_limit} players</p>
@@ -243,7 +256,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
       {pending?.kind === "sell" && lot && leader && (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} confirmLabel={`Sell for ${formatMoney(lot.current_bid, sym)}`}
           title={`Sell ${cur!.player.full_name} to ${leader.name}?`}
-          description={`${formatMoney(lot.current_bid, sym)} comes out of ${leader.short_name}'s purse, leaving ${formatMoney(leader.purse_remaining - (lot.current_bid ?? 0), sym)}. The sale can only be reversed by a Super Admin.`}
+          description={`${formatMoney(lot.current_bid, sym)} comes out of ${leader.name}'s purse, leaving ${formatMoney(leader.purse_remaining - (lot.current_bid ?? 0), sym)}. The sale can only be reversed by a Super Admin.`}
           onConfirm={() => send({ cmd: "sell", lot: lot.id, amount: lot.current_bid!, team: leader.id }, `SOLD to ${leader.name}.`, () => setPending(null))} />
       )}
       {pending?.kind === "unsold" && lot && (draw ? (
@@ -274,7 +287,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
       )}
       {pending?.kind === "undo" && lot && (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" requireReason reasonLabel="Reason (kept in the audit log)" confirmLabel="Undo bid"
-          title={`Undo ${leader?.short_name ?? "the"} bid of ${formatMoney(lot.current_bid, sym)}?`} description="The previous bid becomes the highest again."
+          title={`Undo ${leader?.name ?? "the"} bid of ${formatMoney(lot.current_bid, sym)}?`} description="The previous bid becomes the highest again."
           onConfirm={(reason) => send({ cmd: "cancel_bid", lot: lot.id, reason }, "Last bid cancelled.", () => setPending(null))} />
       )}
       {pending?.kind === "withdraw" && lot && (
@@ -494,7 +507,7 @@ function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | nul
                 {l.status === "sold" && l.team && (
                   <span className="flex items-center gap-1.5 text-xs text-steel">
                     <span className="size-2 rounded-full" style={{ background: l.team.primary_color }} aria-hidden />
-                    {l.team.short_name}, {formatMoney(l.sold_price, sym)}{l.assigned && " (given at average)"}
+                    {l.team.name}, {formatMoney(l.sold_price, sym)}{l.assigned && " (given at average)"}
                   </span>
                 )}
                 {l.status === "unsold" && <span className="block text-xs text-steel">Round {l.round} went unsold</span>}
@@ -509,7 +522,7 @@ function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | nul
       </ul>
       <div className="border-t border-line px-5 py-3 text-sm">
         {board.open_teams.length ? (
-          <p className="text-steel">Still need a {board.category.name} player: <span className="text-mist">{board.open_teams.map((t) => t.short_name).join(", ")}</span></p>
+          <p className="text-steel">Still need a {board.category.name} player: <span className="text-mist">{board.open_teams.map((t) => t.name).join(", ")}</span></p>
         ) : (
           <p className="text-success">Every team has its {board.category.name} player.</p>
         )}

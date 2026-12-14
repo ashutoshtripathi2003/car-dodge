@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Maximize } from "lucide-react";
+import { Crown, Maximize } from "lucide-react";
 import { KplCrest } from "@/components/brand/logo";
 import { TeamCrest } from "@/components/public/team-crest";
 import { cn } from "@/components/ui/cn";
@@ -10,10 +10,13 @@ import { useAuctionRoom, useCountdown, usePlayerPhoto, useTicker } from "@/compo
 import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
+import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
 const SPLASH_MS = 9000;
 /** How long the chit-draw reveal plays before the player spotlight. */
 const DRAW_MS = 4200;
+/** How long the new-record burst holds the stage. */
+const RECORD_MS = 3600;
 
 export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { auctionId: string; title: string; brand: string; logoUrl: string | null; venue: string | null }) {
   const { state, error, serverNow, stale } = useAuctionRoom(auctionId);
@@ -30,6 +33,20 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
   // Play the chit draw when the player on the block was just drawn.
   const chit = state?.events.find((e) => e.event_type === "chit_drawn");
   const drawing = draw && cur && chit && chit.data.lot_id === cur.lot.id && now > 0 && serverNow() - new Date(chit.created_at).getTime() < DRAW_MS ? chit : null;
+
+  // The highest price paid so far, and whether the live bid has beaten it.
+  const record = useAuctionRecord(auctionId, state?.counts.sold ?? 0);
+  const sales = useRecentSales(auctionId, state?.counts.sold ?? 0);
+  const lot = cur?.lot ?? null;
+  const isRecord = Boolean(lot && lot.current_bid !== null && record && lot.current_bid > record.price);
+  const leader = lot?.current_team_id ? state?.teams.find((t) => t.id === lot.current_team_id) ?? null : null;
+  // Play the record burst once per player, the first time a bid breaks the record.
+  const [sting, setSting] = useState<{ key: string; at: number; amount: number; team: string; color: string; previous: AuctionRecord } | null>(null);
+  const lotKey = lot ? `${lot.id}:${lot.round}` : "";
+  if (isRecord && record && leader && sting?.key !== lotKey && now > 0) {
+    setSting({ key: lotKey, at: now, amount: lot!.current_bid!, team: leader.name, color: lighten(leader.primary_color), previous: record });
+  }
+  const showSting = sting && sting.key === lotKey && now - sting.at < RECORD_MS ? sting : null;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
@@ -57,17 +74,19 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
         {!state ? (
           <p className="w-full text-center text-[3vh] text-steel">{error ?? "Connecting…"}</p>
         ) : cur ? (
-          <Spotlight state={state} seconds={seconds} sym={sym} />
+          <Spotlight state={state} seconds={seconds} sym={sym} isRecord={isRecord} />
         ) : draw && board && (state.auction.status === "live" || state.auction.status === "paused") ? (
           <CategoryBoard board={board} sym={sym} />
         ) : (
-          <Interval state={state} sym={sym} />
+          <Interval state={state} sym={sym} record={record} sales={sales} />
         )}
       </main>
 
       {state && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
-      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
+      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
+        category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
+      <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>
       <AnimatePresence>{drawing && board && cur && <ChitDraw key={drawing.id} board={board} pickedLot={cur.lot.id} pickedName={cur.player.full_name} garage={drawing.data.garage === true} />}</AnimatePresence>
     </div>
   );
@@ -96,7 +115,7 @@ function StatusPill({ status }: { status: RoomState["auction"]["status"] }) {
   );
 }
 
-function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number | null; sym: string }) {
+function Spotlight({ state, seconds, sym, isRecord }: { state: RoomState; seconds: number | null; sym: string; isRecord: boolean }) {
   const cur = state.current!;
   const { lot, player } = cur;
   const leader = lot.current_team_id ? state.teams.find((t) => t.id === lot.current_team_id) : null;
@@ -109,7 +128,7 @@ function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number 
   ].filter(Boolean) as [string, string][];
   const reduce = useReducedMotion();
   return (
-    <div className="grid w-full grid-cols-[34vw_1fr] items-center gap-[3vw]">
+    <div className="grid w-full grid-cols-[30vw_1fr] items-center gap-[3vw]">
       <motion.div key={lot.id + lot.round} initial={reduce ? false : { opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}>
         <PhotoFrame path={player.photo_path} name={player.full_name} color={cur.category?.color} />
       </motion.div>
@@ -118,7 +137,6 @@ function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number 
           {cur.category && <span className="rounded-md px-3 py-1 font-display text-[2.3vh] font-bold text-ink" style={{ background: cur.category.color }}>{cur.category.name}</span>}
           <span>Lot {lot.sequence}</span>
           {lot.round > 1 && <span className="text-ember">Round {lot.round}</span>}
-          <span className="font-mono text-steel">{player.registration_id}</span>
         </div>
         <motion.h1 key={lot.id} initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.1 }}
           className="mt-[1.2vh] font-display text-[10vh] font-black leading-[0.92] tracking-tight [text-wrap:balance]">{player.full_name}</motion.h1>
@@ -130,19 +148,23 @@ function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number 
         </dl>
 
         <div className="mt-[4vh] flex items-end gap-[3vw]">
-          <div className="min-w-0 flex-1">
-            <p className="text-[2.1vh] text-steel">{lot.current_bid === null ? "Base price" : "Current bid"}</p>
+          <div className="relative min-w-0 flex-1">
+            {lot.current_bid !== null && <BidPulse id={`${lot.id}:${lot.current_bid}`} />}
+            <div className="flex h-[4.4vh] items-center gap-[1vw]">
+              <p className="text-[2.1vh] text-steel">{lot.current_bid === null ? "Base price" : "Current bid"}</p>
+              {isRecord && <RecordBadge />}
+            </div>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.p key={lot.current_bid ?? "base"} initial={reduce ? false : { opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -30 }} transition={{ duration: 0.35 }}
-                className={cn("font-display text-[13vh] font-black leading-none tabular", lot.current_bid === null ? "text-paper/80" : "text-metal")}>
+                className={cn("font-display text-[13vh] font-black leading-none tabular", lot.current_bid === null ? "text-paper/80" : "text-metal", isRecord && "drop-shadow-[0_0_3vh_rgba(243,210,122,0.55)]")}>
                 {formatMoney(lot.current_bid ?? lot.base_price, sym)}
               </motion.p>
             </AnimatePresence>
             <div className="mt-[1.6vh] h-[6vh]">
               {leader ? (
                 <motion.div key={leader.id} initial={reduce ? false : { opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-4">
-                  <TeamCrest name={leader.name} shortName={leader.short_name} logoPath={leader.logo_path} primary={leader.primary_color} secondary={leader.secondary_color} className="size-[6vh] text-[1.8vh]" />
-                  <span className="font-display text-[4vh] font-bold" style={{ color: lighten(leader.primary_color) }}>{leader.name}</span>
+                  <TeamCrest name={leader.name} shortName={leader.short_name} logoPath={leader.logo_path} primary={leader.primary_color} secondary={leader.secondary_color} className="size-[9vh] text-[2.4vh]" />
+                  <span className="font-display text-[5vh] font-bold" style={{ color: lighten(leader.primary_color) }}>{leader.name}</span>
                 </motion.div>
               ) : (
                 <p className="text-[2.6vh] text-steel">Waiting for the opening bid</p>
@@ -159,7 +181,7 @@ function Spotlight({ state, seconds, sym }: { state: RoomState; seconds: number 
 function PhotoFrame({ path, name, color }: { path: string | null; name: string; color?: string }) {
   const url = usePlayerPhoto(path);
   return (
-    <div className="relative aspect-[4/5] max-h-[62vh] w-full overflow-hidden rounded-[2vh] border border-white/10 bg-gradient-to-b from-night-3 to-ink shadow-[0_4vh_10vh_-2vh_rgba(0,0,0,0.8)]">
+    <div className="relative mx-auto aspect-[4/5] h-[54vh] max-w-full overflow-hidden rounded-[2vh] border border-white/10 bg-gradient-to-b from-night-3 to-ink shadow-[0_4vh_10vh_-2vh_rgba(0,0,0,0.8)]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt={name} className="size-full object-cover" /> : <span className="flex size-full items-center justify-center font-display text-[16vh] font-black text-white/15" aria-hidden>{initials(name)}</span>}
       <div className="absolute inset-x-0 bottom-0 h-[0.8vh]" style={{ background: color ?? "var(--color-gold)" }} />
@@ -178,55 +200,93 @@ function BigClock({ seconds, paused }: { seconds: number | null; paused: boolean
   );
 }
 
-function Interval({ state, sym }: { state: RoomState; sym: string }) {
+function Interval({ state, sym, record, sales }: { state: RoomState; sym: string; record: AuctionRecord | null; sales: RecentSale[] }) {
   const s = state.auction.status;
-  const top = [...state.teams].sort((a, b) => b.purse_spent - a.purse_spent);
-  const last = state.last_closed;
+  const reduce = useReducedMotion();
+  const top = record ? sales.find((x) => x.id === record.lotId) : null;
   return (
-    <div className="mx-auto w-full max-w-[80vw] text-center">
+    <div className="mx-auto w-full max-w-[86vw] text-center">
       <p className="font-display text-[9vh] font-black leading-none">
         {s === "scheduled" ? "The auction begins shortly" : s === "completed" ? "The auction has concluded" : s === "paused" ? "Short break" : state.auction.format === "category_draw" ? "Next category coming up" : state.counts.queued ? "Next player coming up" : "Final call for unsold players"}
       </p>
-      {last && s !== "scheduled" && (
-        <p className="mt-[3vh] text-[2.8vh] text-mist">
-          Last: <span className="text-paper">{last.player.full_name}</span> {last.status === "sold" ? <>to <span className="text-gold-light">{last.team?.name}</span> for {formatMoney(last.sold_price, sym)}{last.assigned && " (average price)"}</> : "unsold"}
-        </p>
-      )}
-      {s !== "scheduled" && state.counts.sold > 0 && (
-        <div className="mx-auto mt-[6vh] grid max-w-[70vw] grid-cols-2 gap-x-[4vw] gap-y-[1.6vh] text-left lg:grid-cols-3">
-          {top.map((t) => (
-            <div key={t.id} className="flex items-center gap-3">
-              <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-[5vh] text-[1.4vh]" />
-              <div><p className="font-display text-[2.6vh] font-bold leading-tight">{t.name}</p><p className="text-[1.8vh] text-steel">{t.players_bought} players, {formatMoney(t.purse_spent, sym)} spent</p></div>
-            </div>
-          ))}
+      {s === "scheduled" && <p className="mt-[3vh] text-[3vh] text-mist">{state.counts.total} players. {state.teams.length} teams. One night.</p>}
+      {s !== "scheduled" && sales.length > 0 && (
+        <div className="mt-[5vh] grid grid-cols-[1fr_1.25fr] items-stretch gap-[3vw] text-left">
+          {record && (
+            <motion.div initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}
+              className="relative overflow-hidden rounded-[2vh] border border-gold/60 bg-gradient-to-br from-gold/20 via-night-2 to-ink p-[3vh] shadow-[0_0_6vh_-1vh_rgba(212,165,55,0.45)]">
+              <p className="flex items-center gap-[0.6vw] font-display text-[2.6vh] font-bold text-gold-light"><Crown className="size-[3vh]" aria-hidden /> Most expensive so far</p>
+              <p className="mt-[2vh] font-display text-[6vh] font-black leading-none">{record.player}</p>
+              <p className="mt-[1.4vh] font-display text-[9vh] font-black leading-none text-metal tabular">{formatMoney(record.price, sym)}</p>
+              {top && <p className="mt-[1.4vh] font-display text-[3.2vh] font-bold" style={{ color: lighten(top.color) }}>{top.team}</p>}
+            </motion.div>
+          )}
+          <div className={cn(!record && "col-span-2")}>
+            <p className="font-display text-[2.6vh] font-bold text-mist">Latest sales</p>
+            <ul className="mt-[1.4vh] space-y-[1vh]">
+              {sales.map((x, i) => (
+                <motion.li key={x.id} initial={reduce ? false : { opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: reduce ? 0 : 0.1 * i, duration: 0.45 }}
+                  className="flex items-center gap-[1vw] rounded-[1.2vh] border border-white/10 bg-white/[0.04] px-[1.2vw] py-[1.2vh]">
+                  <span aria-hidden className="h-[4.5vh] w-[0.5vh] shrink-0 rounded-full" style={{ background: x.color }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-display text-[3vh] font-bold leading-tight">{x.player}</span>
+                    <span className="block truncate text-[2vh]" style={{ color: lighten(x.color) }}>{x.team}{x.assigned && <span className="text-steel">, at the average price</span>}</span>
+                  </span>
+                  <span className="font-display text-[3.6vh] font-black tabular text-gold-light">{formatMoney(x.price, sym)}</span>
+                </motion.li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
-      {s === "scheduled" && <p className="mt-[3vh] text-[3vh] text-mist">{state.counts.total} players. {state.teams.length} teams. One night.</p>}
     </div>
   );
 }
 
 function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
   const leaderId = state.current?.lot.current_team_id;
+  const reduce = useReducedMotion();
   return (
-    <footer className="relative z-10 border-t border-white/10 bg-ink/70 px-[2vw] py-[1.6vh] backdrop-blur">
-      <ul className="grid gap-[1vw]" style={{ gridTemplateColumns: `repeat(${Math.max(1, state.teams.length)}, minmax(0, 1fr))` }}>
-        {state.teams.map((t) => (
-          <li key={t.id} className={cn("flex items-center gap-[0.8vw] rounded-[1vh] px-[0.8vw] py-[0.8vh] transition-colors", leaderId === t.id ? "bg-gold/15 ring-1 ring-gold/60" : "")}>
-            <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-[4.6vh] shrink-0 text-[1.3vh]" />
-            <div className="min-w-0">
-              <p className="truncate font-display text-[2.2vh] font-bold leading-tight">{t.short_name}</p>
-              <p className="truncate text-[1.7vh] tabular text-mist">{formatMoney(t.purse_remaining, sym)}<span className="text-steel">, {t.players_bought}/{t.squad_limit}</span></p>
-            </div>
-          </li>
-        ))}
+    <footer className="relative z-10 border-t border-white/10 bg-ink/75 px-[2vw] py-[1.4vh] backdrop-blur">
+      <ul className="grid gap-[1.2vw]" style={{ gridTemplateColumns: `repeat(${Math.max(1, state.teams.length)}, minmax(0, 1fr))` }}>
+        {state.teams.map((t) => {
+          const leading = leaderId === t.id;
+          const left = t.initial_purse > 0 ? Math.max(0, Math.min(1, t.purse_remaining / t.initial_purse)) : 0;
+          const low = left < 0.2;
+          return (
+            <li key={t.id} className={cn("relative overflow-hidden rounded-[1.4vh] border px-[1vw] py-[1vh] transition-[background-color,border-color,box-shadow] duration-500",
+              leading ? "border-gold bg-gold/15 shadow-[0_0_4vh_-0.5vh_rgba(212,165,55,0.7)]" : "border-white/10 bg-white/[0.03]")}>
+              <div aria-hidden className="absolute inset-x-0 top-0 h-[0.5vh]" style={{ background: t.primary_color }} />
+              <div className="flex items-center gap-[0.9vw]">
+                <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.secondary_color} className="size-[10vh] shrink-0 text-[2.6vh]" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="truncate font-display text-[3.2vh] font-bold leading-tight">{t.name}</p>
+                    {leading && (
+                      <motion.span initial={reduce ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        className="shrink-0 rounded-full bg-gold px-[0.6vw] py-[0.2vh] text-[1.5vh] font-bold text-ink">Leading</motion.span>
+                    )}
+                  </div>
+                  <CountingMoney value={t.purse_remaining} sym={sym}
+                    className={cn("block font-display text-[5vh] font-black leading-[1.05] tabular", low ? "text-ember" : "text-gold-light")} />
+                </div>
+              </div>
+              <div className="mt-[0.8vh] h-[0.8vh] overflow-hidden rounded-full bg-white/10" aria-hidden>
+                <motion.div className={cn("h-full rounded-full", low ? "bg-ember" : "bg-metal")} initial={false} animate={{ width: `${left * 100}%` }} transition={{ duration: reduce ? 0 : 1.1, ease: [0.2, 0.8, 0.2, 1] }} />
+              </div>
+              <p className="mt-[0.6vh] flex justify-between text-[1.7vh] tabular text-mist">
+                <span>Purse left</span>
+                <span>{t.players_bought}/{t.squad_limit} players</span>
+              </p>
+            </li>
+          );
+        })}
       </ul>
     </footer>
   );
 }
 
-function Splash({ last, sym, draw, category }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string }) {
+function Splash({ last, sym, draw, category, logoUrl, topSale }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean }) {
   const reduce = useReducedMotion();
   const sold = last.status === "sold";
   const url = usePlayerPhoto(last.player.photo_path);
@@ -234,7 +294,9 @@ function Splash({ last, sym, draw, category }: { last: NonNullable<RoomState["la
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
       role="status" aria-live="assertive">
       {sold && last.team && <div aria-hidden className="absolute inset-0 opacity-40" style={{ background: `radial-gradient(60% 60% at 50% 45%, ${last.team.primary_color}, transparent 70%)` }} />}
-      <div className="relative text-center">
+      {sold && <Confetti seed={last.lot_id} colors={["#f3d27a", "#d4a537", "#fff3c9", last.team?.primary_color ?? "#ff6a13", last.team?.secondary_color ?? "#ffffff"]} count={topSale ? 110 : 60} />}
+      <div className="relative flex flex-col items-center text-center">
+        {sold && <KplSting logoUrl={logoUrl} className="mb-[2vh] h-[14vh]" />}
         <motion.p initial={reduce ? false : { scale: 2.2, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: -4 }} transition={{ type: "spring", stiffness: 260, damping: 18, delay: 0.1 }}
           className={cn("inline-block rounded-[1.5vh] border-[0.8vh] px-[3vw] font-display text-[20vh] font-black leading-[1.05]", sold ? "border-gold text-metal" : "border-steel text-steel")}>
           {sold ? "SOLD" : draw ? "GARAGE" : "UNSOLD"}
@@ -246,11 +308,15 @@ function Splash({ last, sym, draw, category }: { last: NonNullable<RoomState["la
             <p className="font-display text-[7vh] font-black leading-none">{last.player.full_name}</p>
             {sold && last.team ? (
               <p className="mt-[1.4vh] flex items-center gap-3 font-display text-[4.4vh] font-bold">
-                <TeamCrest name={last.team.name} shortName={last.team.short_name} logoPath={last.team.logo_path} primary={last.team.primary_color} secondary={last.team.secondary_color} className="size-[6vh] text-[1.8vh]" />
+                <TeamCrest name={last.team.name} shortName={last.team.short_name} logoPath={last.team.logo_path} primary={last.team.primary_color} secondary={last.team.secondary_color} className="size-[10vh] text-[2.6vh]" />
                 <span>{last.team.name}</span><span className="text-gold-light tabular">{formatMoney(last.sold_price, sym)}</span>
               </p>
             ) : (
               <p className="mt-[1.4vh] text-[3vh] text-steel">{draw ? `No bid. Back after the rest of ${category ?? "the category"}.` : "May return later in the auction"}</p>
+            )}
+            {sold && topSale && (
+              <motion.p initial={reduce ? false : { opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.9, type: "spring", stiffness: 260, damping: 16 }}
+                className="mt-[1.6vh] inline-flex rounded-full bg-metal px-[1.2vw] py-[0.6vh] font-display text-[2.6vh] font-black text-ink">Most expensive player of the auction</motion.p>
             )}
             {sold && last.assigned && <p className="mt-[1.2vh] text-[2.8vh] text-mist">Last {category ? `${category} ` : ""}player, at the average price</p>}
           </div>
@@ -322,8 +388,8 @@ function CategoryBoard({ board, sym }: { board: RoomBoard; sym: string }) {
           <span className="text-[2.2vh] text-steel">Still to pick</span>
           {board.open_teams.map((t) => (
             <span key={t.id} className="flex items-center gap-[0.6vw] rounded-full bg-white/5 py-[0.5vh] pl-[0.5vh] pr-[1vw] ring-1 ring-white/10">
-              <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.primary_color} className="size-[4vh] text-[1.2vh]" />
-              <span className="font-display text-[2.2vh] font-bold">{t.short_name}</span>
+              <TeamCrest name={t.name} shortName={t.short_name} logoPath={t.logo_path} primary={t.primary_color} secondary={t.primary_color} className="size-[6vh] text-[1.6vh]" />
+              <span className="font-display text-[2.8vh] font-bold">{t.name}</span>
             </span>
           ))}
         </div>
@@ -345,7 +411,7 @@ function BoardCard({ lot, color, sym }: { lot: BoardLot; color: string; sym: str
         {garage && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[0.8vh] border-[0.4vh] border-danger px-[1vw] font-display text-[4vh] font-black text-danger">GARAGE</span>}
         {sold && lot.team && (
           <div className="absolute inset-x-0 bottom-0 p-[1.2vh]" style={{ background: `linear-gradient(transparent, ${lot.team.primary_color}ee)` }}>
-            <p className="font-display text-[2.8vh] font-black leading-none">{lot.team.short_name}</p>
+            <p className="truncate font-display text-[2.6vh] font-black leading-tight">{lot.team.name}</p>
             <p className="font-display text-[2.4vh] font-bold tabular text-gold-light">{formatMoney(lot.sold_price, sym)}{lot.assigned && <span className="ml-2 text-[1.6vh] font-normal text-paper/80">average</span>}</p>
           </div>
         )}
@@ -354,7 +420,7 @@ function BoardCard({ lot, color, sym }: { lot: BoardLot; color: string; sym: str
       <div className="h-[0.6vh]" style={{ background: color }} />
       <div className="px-[1vw] py-[1.2vh]">
         <p className="truncate font-display text-[2.8vh] font-bold leading-tight">{lot.player.full_name}</p>
-        <p className="truncate text-[1.8vh] text-steel">{lot.player.playing_role ? label(lot.player.playing_role) : lot.player.registration_id}</p>
+        <p className="truncate text-[1.8vh] text-steel">{lot.player.playing_role ? label(lot.player.playing_role) : "Player"}</p>
       </div>
     </div>
   );

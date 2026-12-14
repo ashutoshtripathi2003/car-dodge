@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crown, Users } from "lucide-react";
 import { TeamCrest } from "@/components/public/team-crest";
@@ -115,9 +114,6 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                 );
               })}
             </ul>
-            <Link href="/fixtures" className="mt-4 inline-block text-sm text-gold-light hover:underline">
-              Full fixture list
-            </Link>
           </section>
         )}
       </div>
