@@ -9,7 +9,9 @@ test("a player registers with a UPI reference", async ({ page }) => {
   test.skip(!(await page.locator("#reg-full_name").isVisible()), "Registration is closed or UPI is not set up on this deployment");
 
   // The payment panel shows the fee, a QR code and the UPI ID to copy.
-  await expect(page.getByRole("heading", { name: /Pay ₹350/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Pay the fee/ })).toBeVisible();
+  // The fee is shown once, in the payment panel.
+  await expect(page.getByText("₹350", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("img", { name: /QR code/i })).toBeVisible();
   // No link that opens a UPI app: apps decline those payments to personal UPI IDs.
   await expect(page.locator('a[href^="upi:"]')).toHaveCount(0);
