@@ -23,10 +23,10 @@ export default async function RegisterPage() {
     <>
       <PageHero
         eyebrow={`${s.short_name} ${s.season}  |  Season ${seasonNumber}`}
-        title={open ? `${s.short_name} is back` : "Player registration"}
+        title={open ? "The wait is over" : "Player registration"}
         intro={
           open
-            ? `Season ${seasonNumber} of the ${s.tournament_name} is here, with the same passion, energy and love for cricket. Player registrations are now open. Join us, be part of the action, and help make Season ${seasonNumber} the best one yet.`
+            ? `The ${s.tournament_name} returns for Season ${seasonNumber}, bigger and louder than ever. Same passion, fiercer rivalries and one more shot at the trophy. Register now, get picked at the auction, and write your name into ${s.short_name} history.`
             : "Registrations are closed for this season."
         }
       >
