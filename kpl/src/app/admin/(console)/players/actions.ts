@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { adminPlayerSchema } from "@/lib/validation";
-import { PAYMENT_STATUSES, REGISTRATION_STATUSES } from "@/lib/labels";
+import { PAYMENT_STATUSES } from "@/lib/labels";
 import { deleteStoredFiles, signPath } from "@/lib/storage";
 import { R2_PREFIX } from "@/lib/file-paths";
 
@@ -12,27 +12,6 @@ const ADMIN_PHOTO = new RegExp(`^(${R2_PREFIX})?admin/[0-9a-f-]{36}\\.(jpg|png|w
 
 const ids = z.array(z.uuid()).min(1, "Select at least one player").max(1000);
 const REVALIDATE = ["/admin/players", "/admin"];
-
-export async function bulkSetStatus(input: { ids: string[]; status: string; reason?: string }) {
-  return adminAction("review_players", async ({ supabase, audit }) => {
-    const p = z.object({ ids, status: z.enum(REGISTRATION_STATUSES), reason: z.string().trim().max(1000).optional() }).parse(input);
-    if ((p.status === "rejected" || p.status === "incomplete") && !p.reason) {
-      return { ok: false as const, error: "Add a note for the player explaining what is missing or why.", fieldErrors: { reason: ["Required for this status"] } };
-    }
-    const n = must(await supabase.rpc("set_players_status", { p_player_ids: p.ids, p_status: p.status, p_reason: p.reason || null })) as number;
-    await audit("players.bulk_status", "players", null, { count: n, status: p.status, ids: p.ids });
-    return { ok: true as const, data: n, message: `${n} player${n === 1 ? "" : "s"} updated.` };
-  }, { revalidate: REVALIDATE });
-}
-
-export async function bulkSetEligibility(input: { ids: string[]; eligible: boolean }) {
-  return adminAction("review_players", async ({ supabase, audit }) => {
-    const p = z.object({ ids, eligible: z.boolean() }).parse(input);
-    const n = must(await supabase.rpc("set_players_eligibility", { p_player_ids: p.ids, p_eligible: p.eligible })) as number;
-    await audit("players.bulk_eligibility", "players", null, { count: n, eligible: p.eligible, ids: p.ids });
-    return { ok: true as const, data: n, message: `${n} player${n === 1 ? "" : "s"} ${p.eligible ? "marked auction-eligible" : "removed from auction eligibility"}.` };
-  }, { revalidate: REVALIDATE });
-}
 
 export async function bulkSetArchived(input: { ids: string[]; archived: boolean }) {
   return adminAction("review_players", async ({ supabase }) => {
@@ -101,10 +80,6 @@ export async function updatePlayer(id: string, input: unknown) {
   }, { revalidate: [`/admin/players/${id}`, "/admin/players"] });
 }
 
-export async function setPlayerStatus(id: string, status: string, reason?: string) {
-  return bulkSetStatus({ ids: [id], status, reason });
-}
-
 export async function createPlayer(input: unknown, photoPath?: string | null) {
   return adminAction("review_players", async ({ supabase, ctx }) => {
     const d = adminPlayerSchema.parse(input);
@@ -117,7 +92,6 @@ export async function createPlayer(input: unknown, photoPath?: string | null) {
         .insert({
           ...cleanPlayer(d),
           payment_status: d.payment_status,
-          status: d.status,
           source: "admin",
           photo_path: photoPath ?? null,
           consent_at: null,
@@ -162,32 +136,19 @@ export async function openDocument(docId: string) {
   });
 }
 
-/** Mark payments verified (matched with the bank), rejected (not found) or paid offline. */
+/** Mark payments received (matched with the bank), as having an issue, or paid offline. */
 export async function setPaymentStatus(input: { ids: string[]; status: string; note?: string }) {
   return adminAction("review_players", async ({ supabase }) => {
     const p = z
       .object({ ids, status: z.enum(PAYMENT_STATUSES).exclude(["pending"]), note: z.string().trim().max(500).optional() })
       .parse(input);
     if (p.status === "rejected" && !p.note) {
-      return { ok: false as const, error: "Tell the player why, for example that the reference number was not found.", fieldErrors: { note: ["Required when rejecting a payment"] } };
+      return { ok: false as const, error: "Write what the issue is, for example that the reference number was not found.", fieldErrors: { note: ["Required for a payment issue"] } };
     }
     const n = must(await supabase.rpc("set_payment_status", { p_player_ids: p.ids, p_status: p.status, p_note: p.note || null })) as number;
-    const what = p.status === "verified" ? "verified" : p.status === "rejected" ? "marked not found" : "marked paid offline";
+    const what = p.status === "verified" ? "marked received" : p.status === "rejected" ? "marked with an issue" : "marked paid offline";
     return { ok: true as const, data: n, message: `${n} payment${n === 1 ? "" : "s"} ${what}.` };
   }, { revalidate: [...REVALIDATE, "/admin/players/payments"] });
-}
-
-/** Short-lived link to a player's payment screenshot. */
-export async function openPaymentProof(playerId: string) {
-  return adminAction("view_players", async ({ supabase, audit }) => {
-    z.uuid().parse(playerId);
-    const row = must(await supabase.from("players").select("id, payment_proof_path").eq("id", playerId).single()) as { id: string; payment_proof_path: string | null };
-    if (!row.payment_proof_path) return { ok: false as const, error: "This player did not upload a screenshot." };
-    const url = await signPath("player-documents", row.payment_proof_path, 60, supabase);
-    if (!url) return { ok: false as const, error: "The screenshot could not be opened." };
-    await audit("player.payment_proof_viewed", "player", row.id, {});
-    return { ok: true as const, data: url };
-  });
 }
 
 const statementRow = z.object({ utr: z.string().regex(/^\d{12}$/), amountOk: z.boolean() });

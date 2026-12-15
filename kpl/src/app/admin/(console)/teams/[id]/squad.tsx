@@ -91,7 +91,7 @@ function AddPlayer({ open, onClose, teamId }: { open: boolean; onClose: () => vo
           });
         }}
       >
-        <Field label="Find an approved player" htmlFor="ap-q" hint="Players already in a squad or in a live auction pool are not listed.">
+        <Field label="Find a player" htmlFor="ap-q" hint="Players already in a squad or in a live auction pool are not listed.">
           <Input id="ap-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or Registration ID" autoFocus />
         </Field>
         <div role="listbox" aria-label="Players" className="max-h-56 overflow-auto rounded-lg border border-line">

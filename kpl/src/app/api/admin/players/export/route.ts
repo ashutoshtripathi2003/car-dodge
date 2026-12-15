@@ -22,7 +22,6 @@ const SUMMARY: Column<Row>[] = [
   { header: "Role", value: (r) => (r.playing_role ? label(r.playing_role as string) : ""), width: 14 },
   { header: "Payment", value: (r) => PAYMENT[r.payment_status as string] ?? "", width: 12 },
   { header: "UPI Reference", value: (r) => r.payment_utr as string, width: 15 },
-  { header: "Registration Status", value: (r) => label(r.status as string), width: 18 },
   { header: "Auction Status", value: (r) => auctionLabel(r), width: 22 },
 ];
 
@@ -33,8 +32,7 @@ const FULL: Column<Row>[] = [
   { header: "Payment Checked On", value: (r) => (r.payment_verified_at ? String(r.payment_verified_at).slice(0, 10) : ""), width: 14 },
   { header: "Payment Note", value: (r) => r.payment_note as string, width: 30 },
   ...SUMMARY.slice(9),
-  { header: "Status Note", value: (r) => r.status_reason as string, width: 30 },
-  { header: "Auction Eligible", value: (r) => (r.auction_eligible ? "Yes" : "No"), width: 10 },
+  { header: "Auction-ready", value: (r) => (r.auction_eligible ? "Yes" : "No (archived)"), width: 12 },
   { header: "Category", value: (r) => r.category_name as string, width: 12 },
   { header: "Team", value: (r) => r.team_name as string, width: 20 },
   { header: "Price", value: (r) => r.team_price as number, width: 12, money: true },
@@ -43,7 +41,7 @@ const FULL: Column<Row>[] = [
   { header: "Archived", value: (r) => (r.is_archived ? "Yes" : "No"), width: 9 },
 ];
 
-/** For the kit supplier: one line per approved player. */
+/** For the kit supplier: one line per active player. */
 const JERSEY: Column<Row>[] = [
   { header: "Player ID", value: (r) => r.registration_id as string, width: 13 },
   { header: "Player Name", value: (r) => r.full_name as string, width: 26 },
@@ -77,9 +75,9 @@ function auctionLabel(r: Row) {
     case "sold":
       return `Sold to ${r.team_short_name ?? r.team_name}${r.team_price ? ` (${Number(r.team_price).toLocaleString("en-IN")})` : ""}`;
     case "eligible":
-      return "Eligible, not in pool";
+      return "Not in a pool yet";
     case "not_in_pool":
-      return "Not eligible";
+      return "Archived";
     default:
       return label(r.auction_status as string);
   }
@@ -87,8 +85,8 @@ function auctionLabel(r: Row) {
 
 const PRESETS: Record<string, { status?: string; eligible?: string; title: string }> = {
   all: { title: "All players" },
-  approved: { status: "approved", title: "Approved players" },
-  eligible: { eligible: "1", title: "Auction-eligible players" },
+  approved: { status: "approved", title: "All players" },
+  eligible: { eligible: "1", title: "Auction-ready players" },
   jersey: { status: "approved", title: "Jersey order" },
   filtered: { title: "Filtered players" },
 };

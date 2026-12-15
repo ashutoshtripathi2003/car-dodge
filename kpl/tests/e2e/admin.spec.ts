@@ -41,12 +41,18 @@ test("sign-ins are recorded in the audit log", async ({ page }) => {
   await expect(page.getByText("Signed in").first()).toBeVisible();
 });
 
-test("payments are matched from a bank statement, then the player can be approved", async ({ page, context }) => {
+test("a new player is auction-ready at once, and payments are matched from a bank statement", async ({ page, context }) => {
   const name = `Paying Player ${runTag()}`;
   const ref = utr();
   await registerPlayer(await context.newPage(), { name, flat: flat(), utr: ref });
 
   await signIn(page);
+  // No approval step: the player is auction-ready while the payment still waits for a check.
+  await page.goto(`/admin/players?q=${encodeURIComponent(name)}`);
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByText("Auction-ready")).toBeVisible();
+  await expect(page.getByText("Payment to check").first()).toBeVisible();
+
   await page.goto("/admin/players/payments");
   await expect(page.getByText(ref)).toBeVisible();
 
@@ -60,17 +66,12 @@ test("payments are matched from a bank statement, then the player can be approve
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: /Upload bank statement/ }).click()]);
   await chooser.setFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(statement) });
   await expect(page.getByText(/1 match/)).toBeVisible();
-  await page.getByRole("button", { name: /^Verify 1 payment$/ }).click();
-  await page.locator("dialog[open]").getByRole("button", { name: "Verify payments" }).click();
-  expect(await nextToast(page)).toMatch(/verified/i);
+  await page.getByRole("button", { name: /^Mark 1 payment received$/ }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Payments received" }).click();
+  expect(await nextToast(page)).toMatch(/marked received/i);
 
-  // Approval is now allowed.
-  await page.goto(`/admin/players?q=${encodeURIComponent(name)}`);
-  await page.getByRole("link", { name }).click();
-  await expect(page.getByText("Payment verified").first()).toBeVisible();
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await page.locator("dialog[open]").getByRole("button", { name: "Set to Approved" }).click();
-  expect(await nextToast(page)).toMatch(/Approved/);
+  await page.goto("/admin/players/payments?show=verified");
+  await expect(page.getByText(ref)).toBeVisible();
 });
 
 test("a super admin deletes a player permanently, with the photo", async ({ page, context }) => {

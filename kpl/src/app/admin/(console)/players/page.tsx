@@ -30,7 +30,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Player database"
-        description="Every registration in one place. Filter, review, approve and prepare players for the auction."
+        description="Everyone who registers is in and ready for the auction. Check payments from the Check payments page."
         actions={
           can(ctx, "review_players") && (
             <>

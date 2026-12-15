@@ -165,17 +165,29 @@ It prints a temporary password once. Either way, sign in at `/admin/login` and t
    Each person gets a one-time temporary password to pass on in person.
 4. In **Settings → Registration and tournament rules**, upload the payment QR code from the committee's bank or UPI business app, check the fee and the number of teams, and choose **Save rules**. The UPI ID inside the QR code is read and filled in for you (it powers the one-tap pay button on phones); a QR code that is not a UPI payment code is refused. Until a QR code or UPI ID is saved, players see "QR code coming soon" and cannot submit.
 
+## Daily check-in (keeps Supabase awake)
+
+A free Supabase project pauses after about a week without visitors. A GitHub job, **Daily check-in** (`.github/workflows/keep-alive.yml`), opens `/api/public/health` on the site every morning at 08:47 India time. That reads one row from Supabase, which keeps the project awake, and checks that the website and Cloudflare R2 answer. The page shows only "ok" or "failed", never any keys.
+
+Set it up once:
+
+1. GitHub repository → **Settings → Secrets and variables → Actions → Variables** tab → **New repository variable**.
+2. Name `KPL_SITE_URLS`, value the site address, for example `https://kpl2027.vercel.app`. To check the standby as well, put both addresses separated by a space.
+3. **Actions → Daily check-in → Run workflow** to try it now. A green tick means all is well.
+
+If a check fails, the job turns red and GitHub emails the repository owner. Open the site address followed by `/api/public/health` to see which part failed. GitHub turns off scheduled jobs in a repository with no changes for 60 days; if that happens, **Actions** shows a button to turn it back on.
+
 ## Registration payments
 
-Players pay the fee by UPI and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. Every registration waits as "Payment to check" until an administrator confirms the money arrived, and the database refuses to approve a player whose payment is not verified or recorded as paid offline. Each UPI reference can be used once.
+Players pay the fee by UPI and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. KPL is a friendly tournament, so there is no approval step: every player is registered and auction-ready the moment they submit the form. The payment shows "Payment to check" until an administrator confirms the money arrived; that check is a record for the committee and never holds a player back. Each UPI reference can be used once.
 
 - **How players pay.** On a computer or a second phone they scan the QR code. On the same phone they tap **Save QR code** and scan it from the gallery in their UPI app, or copy the UPI ID and choose "Pay to UPI ID".
 - **The "Pay ₹350 with a UPI app" button** appears on phones only when the uploaded QR is a **business (merchant) UPI QR**: one with a merchant code (`mc`, four digits other than 0000) inside. Small-merchant QR codes, such as Paytm for Business ones (UPI ID like `paytm.s1ab2cd@pty`), have no merchant code, and UPI apps answer "UPI ID not valid" to the button, so it stays hidden for them. Players still scan the QR, which works. The button opens the player's UPI app with the fee filled in. Settings shows "Business UPI QR" or "No merchant code in this QR" under the uploaded code. UPI apps decline website payment buttons for personal UPI IDs ("declined for security reasons", "bank's risk policy"), so the button stays hidden for a personal QR. If no UPI app opens (for example inside an in-app browser), the page tells the player to open it in Chrome or Safari, or to use Save QR code.
 - **Use a business UPI ID** for the committee's bank account (Google Pay for Business, PhonePe Business, Paytm for Business, or a merchant ID from your bank). Upload its QR in **Settings → UPI payment** and save the rules. Some UPI apps limit or block payments to personal UPI IDs that are opened from a link or QR code, and the bank statement is cleaner.
-- **Checking payments.** Open **Players → Check payments**. Download the account statement from net banking as Excel or CSV and upload it under **Match a bank statement**. Every 12-digit reference in the file is matched with waiting registrations, and lines where ₹350 is not found are flagged and left unticked. Confirm to verify the ticked payments. The file is read in memory and not stored.
-- **One at a time.** Each waiting payment can also be verified, or marked "not found" with a message the player sees on their status page.
+- **Checking payments.** Open **Players → Check payments**. Download the account statement from net banking as Excel or CSV and upload it under **Match a bank statement**. Every 12-digit reference in the file is matched with waiting registrations, and lines where ₹350 is not found are flagged and left unticked. Confirm to mark the ticked payments received. The file is read in memory and not stored.
+- **One at a time.** Each row on **Check payments** shows the player's photo, the UPI reference, the amount and the payment screenshot. Click a photo or screenshot to see it full size. Mark each payment **Received**, or **Issue** with a note saying what is wrong (for example "₹50 short"). The tabs at the top list payments waiting, with issues, received, paid offline, or everyone. The player's own page shows the same photo and screenshot.
 - **Cash or bank transfer.** On the player's page, choose **Mark paid offline**. Players imported from a spreadsheet without a UPI reference are recorded as paid offline.
-- **Jersey order.** In **Players → Export**, choose "Jersey order". It lists approved players with the name on the jersey and size, plus a size-totals sheet.
+- **Jersey order.** In **Players → Export**, choose "Jersey order". It lists every active player with the name on the jersey and size, plus a size-totals sheet.
 
 ## 6. Check the live site
 

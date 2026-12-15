@@ -7,8 +7,11 @@ import { toast } from "sonner";
 import { AlertTriangle, FileSpreadsheet, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
+import { Badge, PAYMENT_TONE } from "@/components/ui/badge";
+import { label } from "@/lib/labels";
 import { formatDateTime } from "@/lib/format";
-import { matchStatement, openPaymentProof, setPaymentStatus } from "../actions";
+import { matchStatement, setPaymentStatus } from "../actions";
 
 interface Match {
   id: string;
@@ -125,7 +128,7 @@ export function StatementMatcher({ fee }: { fee: number }) {
                 ))}
               </ul>
               <Button disabled={!chosen.size} onClick={() => setConfirm(true)}>
-                Verify {chosen.size} payment{chosen.size === 1 ? "" : "s"}
+                Mark {chosen.size} payment{chosen.size === 1 ? "" : "s"} received
               </Button>
             </>
           )}
@@ -136,9 +139,9 @@ export function StatementMatcher({ fee }: { fee: number }) {
         onClose={() => setConfirm(false)}
         onConfirm={verify}
         busy={busy}
-        title={`Verify ${chosen.size} payment${chosen.size === 1 ? "" : "s"}?`}
-        description="These players' UPI reference numbers appear in the bank statement. They can then be approved."
-        confirmLabel="Verify payments"
+        title={`Mark ${chosen.size} payment${chosen.size === 1 ? "" : "s"} as received?`}
+        description="These players' UPI reference numbers appear in the bank statement."
+        confirmLabel="Payments received"
       />
     </div>
   );
@@ -149,18 +152,25 @@ type Row = {
   registration_id: string;
   full_name: string;
   flat_number: string | null;
+  mobile: string | null;
+  photo_url: string | null;
+  payment_status: string;
   payment_utr: string | null;
   payment_amount: number | null;
   payment_proof_path: string | null;
+  proof_url: string | null;
+  payment_note: string | null;
   created_at: string;
 };
+
+type Action = "verified" | "rejected" | "offline";
 
 export function PaymentQueue({ rows, fee, canReview }: { rows: Row[]; fee: number; canReview: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [pending, setPending] = useState<{ status: "verified" | "rejected"; ids: string[] } | null>(null);
+  const [pending, setPending] = useState<{ status: Action; ids: string[] } | null>(null);
   const [busy, start] = useTransition();
-  const [opening, setOpening] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
   const all = rows.length > 0 && rows.every((r) => selected.has(r.id));
 
   function run(note: string) {
@@ -175,27 +185,22 @@ export function PaymentQueue({ rows, fee, canReview }: { rows: Row[]; fee: numbe
       } else toast.error(res.error);
     });
   }
-  async function proof(id: string) {
-    setOpening(id);
-    const res = await openPaymentProof(id);
-    setOpening(null);
-    if (res.ok && res.data) window.open(res.data, "_blank", "noopener,noreferrer");
-    else if (!res.ok) toast.error(res.error);
-  }
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const n = pending?.ids.length ?? 0;
+  const plural = n === 1 ? "" : "s";
 
   return (
     <>
       {canReview && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-gold/30 bg-night-2 px-5 py-2.5" role="toolbar" aria-label="Payment actions">
           <span className="mr-2 text-sm font-semibold">{selected.size} selected</span>
-          <Button size="sm" onClick={() => setPending({ status: "verified", ids: [...selected] })}>Verify payments</Button>
-          <Button size="sm" variant="danger" onClick={() => setPending({ status: "rejected", ids: [...selected] })}>Not found</Button>
+          <Button size="sm" onClick={() => setPending({ status: "verified", ids: [...selected] })}>Payment received</Button>
+          <Button size="sm" variant="danger" onClick={() => setPending({ status: "rejected", ids: [...selected] })}>There is an issue</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[960px] text-sm">
           <thead className="border-b border-line text-left text-xs text-steel">
             <tr>
               {canReview && (
@@ -203,68 +208,127 @@ export function PaymentQueue({ rows, fee, canReview }: { rows: Row[]; fee: numbe
                   <input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSelected(all ? new Set() : new Set(rows.map((r) => r.id)))} className="size-4 accent-[var(--color-gold)]" />
                 </th>
               )}
-              <th className="px-3 py-3 font-medium">UPI reference</th>
               <th className="px-3 py-3 font-medium">Player</th>
-              <th className="px-3 py-3 font-medium">Flat</th>
+              <th className="px-3 py-3 font-medium">UPI reference</th>
               <th className="px-3 py-3 font-medium">Amount</th>
-              <th className="px-3 py-3 font-medium">Submitted</th>
+              <th className="px-3 py-3 font-medium">Screenshot</th>
+              <th className="px-3 py-3 font-medium">Payment</th>
               <th className="px-3 py-3 font-medium"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line/70">
-            {rows.map((r) => (
-              <tr key={r.id} className={selected.has(r.id) ? "bg-gold/[0.06]" : undefined}>
-                {canReview && (
-                  <td className="px-4 py-2.5">
-                    <input type="checkbox" aria-label={`Select ${r.full_name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="size-4 accent-[var(--color-gold)]" />
+            {rows.map((r) => {
+              const proofIsPdf = Boolean(r.payment_proof_path && /\.pdf$/i.test(r.payment_proof_path));
+              return (
+                <tr key={r.id} className={selected.has(r.id) ? "bg-gold/[0.06]" : undefined}>
+                  {canReview && (
+                    <td className="px-4 py-3">
+                      <input type="checkbox" aria-label={`Select ${r.full_name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="size-4 accent-[var(--color-gold)]" />
+                    </td>
+                  )}
+                  <td className="px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      {r.photo_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setViewing({ title: `Photo of ${r.full_name}`, url: r.photo_url!, pdf: false })}
+                          className="size-12 shrink-0 overflow-hidden rounded-lg border border-line hover:border-gold"
+                          aria-label={`See ${r.full_name}'s photo`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={r.photo_url} alt="" className="size-full object-cover" />
+                        </button>
+                      ) : (
+                        <span className="grid size-12 shrink-0 place-items-center rounded-lg border border-line bg-night font-display text-xl text-steel" title="No photo">
+                          {r.full_name.slice(0, 1)}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <Link href={`/admin/players/${r.id}`} className="font-medium hover:text-gold-light">{r.full_name}</Link>
+                        <span className="block text-xs text-steel tabular">
+                          {r.registration_id}{r.flat_number ? `, flat ${r.flat_number}` : ""}{r.mobile ? `, ${r.mobile}` : ""}
+                        </span>
+                        <span className="block text-xs text-steel">{formatDateTime(r.created_at)}</span>
+                      </span>
+                    </div>
                   </td>
-                )}
-                <td className="px-3 py-2.5 font-display text-lg tracking-[0.06em] tabular">{r.payment_utr ?? "—"}</td>
-                <td className="px-3 py-2.5">
-                  <Link href={`/admin/players/${r.id}`} className="font-medium hover:text-gold-light">{r.full_name}</Link>
-                  <span className="block text-xs text-steel tabular">{r.registration_id}</span>
-                </td>
-                <td className="px-3 py-2.5 text-mist">{r.flat_number ?? "—"}</td>
-                <td className="px-3 py-2.5 tabular">₹{(r.payment_amount ?? fee).toLocaleString("en-IN")}</td>
-                <td className="px-3 py-2.5 text-steel">{formatDateTime(r.created_at)}</td>
-                <td className="px-3 py-2.5">
-                  <div className="flex justify-end gap-1">
-                    {r.payment_proof_path && (
-                      <Button size="sm" variant="ghost" loading={opening === r.id} onClick={() => proof(r.id)} aria-label={`Open ${r.full_name}'s screenshot`}>
-                        <FileText className="size-4" aria-hidden />
-                      </Button>
+                  <td className="px-3 py-3 font-display text-lg tracking-[0.06em] tabular">{r.payment_utr ?? "—"}</td>
+                  <td className="px-3 py-3 tabular">₹{(r.payment_amount ?? fee).toLocaleString("en-IN")}</td>
+                  <td className="px-3 py-3">
+                    {!r.payment_proof_path ? (
+                      <span className="text-xs text-steel">None uploaded</span>
+                    ) : !r.proof_url ? (
+                      <span className="text-xs text-danger">Could not load</span>
+                    ) : proofIsPdf ? (
+                      <a href={r.proof_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-gold-light hover:underline">
+                        <FileText className="size-4" aria-hidden /> Open PDF
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setViewing({ title: `${r.full_name}'s payment screenshot`, url: r.proof_url!, pdf: false })}
+                        className="block h-16 w-12 overflow-hidden rounded-md border border-line hover:border-gold"
+                        aria-label={`See ${r.full_name}'s payment screenshot`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={r.proof_url} alt="" className="size-full object-cover object-top" />
+                      </button>
                     )}
+                  </td>
+                  <td className="px-3 py-3">
+                    <Badge tone={PAYMENT_TONE[r.payment_status] ?? "neutral"}>{label(r.payment_status)}</Badge>
+                    {r.payment_note && <span className="mt-1 block max-w-56 text-xs text-mist">{r.payment_note}</span>}
+                  </td>
+                  <td className="px-3 py-3">
                     {canReview && (
-                      <>
-                        <Button size="sm" variant="subtle" onClick={() => setPending({ status: "verified", ids: [r.id] })}>Verify</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setPending({ status: "rejected", ids: [r.id] })}>Not found</Button>
-                      </>
+                      <div className="flex justify-end gap-1">
+                        {r.payment_status !== "verified" && (
+                          <Button size="sm" variant="subtle" onClick={() => setPending({ status: "verified", ids: [r.id] })}>Received</Button>
+                        )}
+                        {r.payment_status !== "rejected" && (
+                          <Button size="sm" variant="ghost" onClick={() => setPending({ status: "rejected", ids: [r.id] })}>Issue</Button>
+                        )}
+                        {r.payment_status !== "offline" && !r.payment_utr && (
+                          <Button size="sm" variant="ghost" onClick={() => setPending({ status: "offline", ids: [r.id] })}>Paid offline</Button>
+                        )}
+                      </div>
                     )}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <Dialog open={Boolean(viewing)} onClose={() => setViewing(null)} title={viewing?.title ?? ""} size="lg">
+        {viewing && (
+          <div className="space-y-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={viewing.url} alt={viewing.title} className="mx-auto max-h-[70vh] w-auto rounded-lg object-contain" />
+            <a href={viewing.url} target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-gold-light hover:underline">
+              Open full size in a new tab
+            </a>
+          </div>
+        )}
+      </Dialog>
       <ConfirmDialog
         open={Boolean(pending)}
         onClose={() => setPending(null)}
         onConfirm={run}
         busy={busy}
         requireReason={pending?.status === "rejected"}
-        reasonLabel="Message for the player (shown on their status page)"
+        reasonLabel="What is the issue?"
         title={
-          pending?.status === "verified"
-            ? `Verify ${pending.ids.length} payment${pending.ids.length === 1 ? "" : "s"}?`
-            : `Mark ${pending?.ids.length ?? 0} payment${pending?.ids.length === 1 ? "" : "s"} as not found?`
+          pending?.status === "verified" ? `Mark ${n} payment${plural} as received?`
+          : pending?.status === "rejected" ? `Mark an issue with ${n} payment${plural}?`
+          : `Mark ${n} payment${plural} as paid offline?`
         }
         description={
-          pending?.status === "verified"
-            ? "Only verify payments whose UPI reference you have found in the committee's bank account."
-            : "For example: \"We could not find this UPI reference. Check the number in your payment app and contact the committee.\""
+          pending?.status === "verified" ? "Do this once you have found the UPI reference and the right amount in the committee's bank account."
+          : pending?.status === "rejected" ? "For example: \"Reference not in the bank statement\" or \"Paid ₹300, ₹50 short\". The player stays registered and in the auction; this is a note for the committee."
+          : "Use this when the player paid in cash or another way the committee has received."
         }
-        confirmLabel={pending?.status === "verified" ? "Verify" : "Not found"}
+        confirmLabel={pending?.status === "verified" ? "Payment received" : pending?.status === "rejected" ? "Save issue" : "Paid offline"}
         tone={pending?.status === "rejected" ? "danger" : "gold"}
       />
     </>

@@ -13,85 +13,57 @@ import { formatDateTime } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { Player } from "@/lib/types";
 import {
-  addNote, bulkSetArchived, bulkSetEligibility, deletePlayers, openDocument, openPaymentProof, setPaymentStatus, setPlayerPhoto, setPlayerStatus, updatePlayer,
+  addNote, bulkSetArchived, deletePlayers, openDocument, setPaymentStatus, setPlayerPhoto, updatePlayer,
 } from "../actions";
 
-type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | { kind: "delete" } | null;
+type Pending = { kind: "archive"; value: boolean } | { kind: "delete" } | null;
 
-export function PlayerControls({ player, canDelete = false }: { player: { id: string; status: string; auction_eligible: boolean; is_archived: boolean; in_squad: boolean; paid: boolean }; canDelete?: boolean }) {
+export function PlayerControls({ player, canDelete = false }: { player: { id: string; is_archived: boolean; in_squad: boolean }; canDelete?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState<Pending>(null);
   const [busy, start] = useTransition();
-  const statuses = (["under_review", "approved", "incomplete", "rejected"] as const).filter((s) => s !== player.status);
 
-  function run(reason: string) {
+  function run() {
     if (!pending) return;
     start(async () => {
-      const res =
-        pending.kind === "status" ? await setPlayerStatus(player.id, pending.status, reason || undefined)
-        : pending.kind === "eligible" ? await bulkSetEligibility({ ids: [player.id], eligible: pending.value })
-        : pending.kind === "archive" ? await bulkSetArchived({ ids: [player.id], archived: pending.value })
-        : await deletePlayers({ ids: [player.id] });
+      const res = pending.kind === "archive" ? await bulkSetArchived({ ids: [player.id], archived: pending.value }) : await deletePlayers({ ids: [player.id] });
       if (res.ok && pending.kind === "delete") {
         toast.success(res.message);
         router.replace("/admin/players");
         return;
       }
       if (res.ok) {
-        toast.success(pending.kind === "status" ? `Status set to ${label(pending.status)}.` : res.message);
+        toast.success(res.message);
         setPending(null);
         router.refresh();
       } else toast.error(res.error);
     });
   }
-  const needsReason = pending?.kind === "status" && ["rejected", "incomplete"].includes(pending.status);
+  if (player.in_squad) return null;
   return (
     <div className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-night/60 p-3">
-      {player.in_squad ? (
-        <p className="px-2 text-sm text-steel">This player is in a squad. Release them from the team before changing status.</p>
-      ) : (
-        <>
-          {statuses.map((s) => (
-            <Button
-              key={s}
-              size="sm"
-              variant={s === "approved" ? "gold" : s === "rejected" ? "danger" : "subtle"}
-              disabled={s === "approved" && !player.paid}
-              title={s === "approved" && !player.paid ? "Verify the payment first" : undefined}
-              onClick={() => setPending({ kind: "status", status: s })}
-            >
-              {s === "approved" ? "Approve" : s === "rejected" ? "Reject" : s === "incomplete" ? "Mark incomplete" : "Move to review"}
-            </Button>
-          ))}
-          {!player.paid && player.status !== "approved" && <span className="px-1 text-xs text-steel">Verify the payment to approve.</span>}
-          <span className="mx-1 h-6 w-px bg-line" aria-hidden />
-          {player.status === "approved" && !player.is_archived && (
-            <Button size="sm" variant="subtle" onClick={() => setPending({ kind: "eligible", value: !player.auction_eligible })}>
-              {player.auction_eligible ? "Remove auction eligibility" : "Mark auction-eligible"}
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "archive", value: !player.is_archived })}>
-            {player.is_archived ? "Restore" : "Archive"}
-          </Button>
-          {canDelete && (
-            <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setPending({ kind: "delete" })}>
-              Delete permanently
-            </Button>
-          )}
-        </>
+      <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "archive", value: !player.is_archived })}>
+        {player.is_archived ? "Restore" : "Archive"}
+      </Button>
+      {canDelete && (
+        <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setPending({ kind: "delete" })}>
+          Delete permanently
+        </Button>
       )}
       <ConfirmDialog
         open={Boolean(pending)}
         onClose={() => setPending(null)}
         onConfirm={run}
         busy={busy}
-        requireReason={needsReason}
-        reasonLabel="Note for the player (shown on their status page)"
         confirmWord={pending?.kind === "delete" ? "DELETE" : undefined}
-        title={pending?.kind === "delete" ? "Delete this player permanently?" : pending?.kind === "status" ? `Set status to ${label(pending.status)}?` : pending?.kind === "eligible" ? (pending.value ? "Mark this player auction-eligible?" : "Remove auction eligibility?") : pending?.value ? "Archive this player?" : "Restore this player?"}
-        description={pending?.kind === "delete" ? "Their registration, photo and payment screenshot are erased for good. This cannot be undone. To hide a player and keep the record, use Archive instead." : pending?.kind === "archive" && pending.value ? "Archived players are hidden from lists and lose auction eligibility." : undefined}
-        confirmLabel={pending?.kind === "delete" ? "Delete permanently" : pending?.kind === "status" ? `Set to ${label(pending.status)}` : pending?.kind === "eligible" ? (pending.value ? "Mark eligible" : "Remove") : pending?.value ? "Archive" : "Restore"}
-        tone={pending?.kind === "delete" || (pending?.kind === "status" && pending.status === "rejected") ? "danger" : "gold"}
+        title={pending?.kind === "delete" ? "Delete this player permanently?" : pending?.value ? "Archive this player?" : "Restore this player?"}
+        description={
+          pending?.kind === "delete" ? "Their registration, photo and payment screenshot are erased for good. This cannot be undone. To hide a player and keep the record, use Archive instead."
+          : pending?.value ? "Archived players are hidden from lists and are left out of the auction."
+          : "They come back to the player list, ready for the auction."
+        }
+        confirmLabel={pending?.kind === "delete" ? "Delete permanently" : pending?.value ? "Archive" : "Restore"}
+        tone={pending?.kind === "delete" ? "danger" : "gold"}
       />
     </div>
   );
@@ -127,16 +99,17 @@ export function PlayerEditor({ player, photoUrl }: { player: Player; photoUrl: s
 type PaymentAction = "verified" | "rejected" | "offline";
 
 export function PaymentPanel({
-  player, fee, canReview,
+  player, fee, canReview, proofUrl,
 }: {
-  player: Pick<Player, "id" | "payment_status" | "payment_utr" | "payment_amount" | "payment_proof_path" | "payment_note" | "payment_verified_at" | "status">;
+  player: Pick<Player, "id" | "payment_status" | "payment_utr" | "payment_amount" | "payment_proof_path" | "payment_note" | "payment_verified_at">;
   fee: number;
   canReview: boolean;
+  /** Signed link to the payment screenshot, if there is one. */
+  proofUrl: string | null;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<PaymentAction | null>(null);
   const [busy, start] = useTransition();
-  const [opening, setOpening] = useState(false);
 
   function run(note: string) {
     if (!pending) return;
@@ -148,13 +121,6 @@ export function PaymentPanel({
         router.refresh();
       } else toast.error(res.error);
     });
-  }
-  async function openProof() {
-    setOpening(true);
-    const res = await openPaymentProof(player.id);
-    setOpening(false);
-    if (res.ok && res.data) window.open(res.data, "_blank", "noopener,noreferrer");
-    else if (!res.ok) toast.error(res.error);
   }
 
   const amount = player.payment_amount ?? fee;
@@ -179,46 +145,63 @@ export function PaymentPanel({
           </>
         )}
       </dl>
+      <div>
+        <p className="mb-2 text-sm text-steel">Payment screenshot</p>
+        {player.payment_proof_path ? (
+          <ProofPreview url={proofUrl} name="the payment screenshot" path={player.payment_proof_path} />
+        ) : (
+          <p className="text-sm text-mist">The player did not upload one.</p>
+        )}
+      </div>
       {player.payment_status === "pending" && (
         <p className="rounded-lg border border-line bg-ink/50 p-3 text-sm text-mist">
-          Find UPI reference {player.payment_utr} for ₹{amount.toLocaleString("en-IN")} in the committee&rsquo;s bank or UPI app before verifying. A screenshot alone is not proof of payment.
+          Look for UPI reference {player.payment_utr} and ₹{amount.toLocaleString("en-IN")} in the committee&rsquo;s bank or UPI app. If it is there, verify it. If it is not, or the amount is wrong, mark an issue and say what is wrong.
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {player.payment_proof_path && (
-          <Button size="sm" variant="outline" loading={opening} onClick={openProof}>
-            <FileText className="size-4" aria-hidden /> Open screenshot
-          </Button>
-        )}
-        {canReview && options.map((s) => (
-          <Button
-            key={s}
-            size="sm"
-            variant={s === "verified" ? "gold" : s === "rejected" ? "danger" : "subtle"}
-            disabled={s === "rejected" && player.status === "approved"}
-            onClick={() => setPending(s)}
-          >
-            {s === "verified" ? "Payment found: verify" : s === "rejected" ? "Payment not found" : "Mark paid offline"}
-          </Button>
-        ))}
-      </div>
+      {canReview && (
+        <div className="flex flex-wrap gap-2">
+          {options.map((s) => (
+            <Button key={s} size="sm" variant={s === "verified" ? "gold" : s === "rejected" ? "danger" : "subtle"} onClick={() => setPending(s)}>
+              {s === "verified" ? "Payment received" : s === "rejected" ? "There is an issue" : "Mark paid offline"}
+            </Button>
+          ))}
+        </div>
+      )}
       <ConfirmDialog
         open={Boolean(pending)}
         onClose={() => setPending(null)}
         onConfirm={run}
         busy={busy}
         requireReason={pending === "rejected"}
-        reasonLabel={pending === "rejected" ? "Message for the player (shown on their status page)" : "Note (optional)"}
-        title={pending === "verified" ? "Verify this payment?" : pending === "rejected" ? "Mark this payment as not found?" : "Mark as paid offline?"}
+        reasonLabel={pending === "rejected" ? "What is the issue?" : "Note (optional)"}
+        title={pending === "verified" ? "Mark this payment as received?" : pending === "rejected" ? "Mark an issue with this payment?" : "Mark as paid offline?"}
         description={
-          pending === "verified" ? `Only verify after you have seen UPI reference ${player.payment_utr ?? ""} for ₹${amount.toLocaleString("en-IN")} in the bank account.`
-          : pending === "rejected" ? "The player sees your message when they check their status."
+          pending === "verified" ? `Do this after you have seen UPI reference ${player.payment_utr ?? ""} for ₹${amount.toLocaleString("en-IN")} in the bank account.`
+          : pending === "rejected" ? "For example: \"Reference not in the bank statement\" or \"Paid ₹300, ₹50 short\". The player stays registered and in the auction."
           : "Use this when the player paid in cash or by another method the committee has received."
         }
-        confirmLabel={pending === "verified" ? "Verify payment" : pending === "rejected" ? "Payment not found" : "Mark paid offline"}
+        confirmLabel={pending === "verified" ? "Payment received" : pending === "rejected" ? "Save issue" : "Mark paid offline"}
         tone={pending === "rejected" ? "danger" : "gold"}
       />
     </div>
+  );
+}
+
+/** A photo or screenshot shown in place, opening full size in a new tab. PDFs get a link instead. */
+export function ProofPreview({ url, path, name, className }: { url: string | null; path: string; name: string; className?: string }) {
+  if (!url) return <p className="text-sm text-danger">The file could not be loaded. Refresh the page.</p>;
+  if (/\.pdf$/i.test(path)) {
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-gold-light hover:underline">
+        <FileText className="size-4" aria-hidden /> Open {name} (PDF)
+      </a>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className={className ?? "block w-fit overflow-hidden rounded-lg border border-line hover:border-gold"} title={`Open ${name} full size`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={`Open ${name} full size`} className="max-h-96 w-auto object-contain" />
+    </a>
   );
 }
 

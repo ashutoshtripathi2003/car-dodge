@@ -180,7 +180,7 @@ const CATEGORY_COLOURS = ["#D4A537", "#FF6A13", "#4C8DFF", "#2FBF71", "#F0475C",
 /**
  * Add players to the pool from a spreadsheet. A row finds its player by
  * registration ID, or else by name. Categories can be created from the file,
- * and players who are not registered yet can be added as approved,
+ * and players who are not registered yet can be added (auction-ready),
  * auction-eligible players (that needs the player-review permission too).
  * The pool RPC re-checks eligibility for every player.
  */
@@ -253,7 +253,7 @@ export async function importPool(auctionId: string, rows: PoolImportRow[], optio
       const p = hits[0];
       if (seen.has(p.id as string)) { problems.push(`${label(r)}: listed twice in the file`); continue; }
       seen.add(p.id as string);
-      if (p.status !== "approved" || !p.auction_eligible) { problems.push(`${label(r)} (${p.registration_id}): not approved and auction-eligible yet. Approve them on the Players page.`); continue; }
+      if (p.status !== "approved" || !p.auction_eligible) { problems.push(`${label(r)} (${p.registration_id}): archived. Restore them on the Players page first.`); continue; }
       if (p.team_id) { problems.push(`${label(r)}: already in a squad`); continue; }
       const cat = r.category ? catByName.get(nameKey(r.category)) : null;
       if (cat === undefined) { problems.push(`${label(r)}: category "${r.category}" does not exist`); continue; }

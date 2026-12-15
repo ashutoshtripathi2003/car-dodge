@@ -3,7 +3,7 @@
 The official platform for KPL 2027, the Krishnadham Premier League. It has four parts:
 
 - **Public website.** League information, news, teams, fixtures, results, a gallery and contact. Every page is edited from the admin console.
-- **Player registration.** A one-page form (name, flat number, name on jersey, T-shirt size, photo up to 10 MB) with a ₹350 UPI payment checked by its 12-digit reference number. Players get a KPL27-0001 style ID, a PDF acknowledgement and a status check by ID and flat number.
+- **Player registration.** A one-page form (name, flat number, name on jersey, T-shirt size, photo up to 10 MB) with a ₹350 UPI payment checked by its 12-digit reference number. There is no approval step: every player who registers is auction-ready. Players get a KPL27-0001 style ID, a PDF acknowledgement and a status check by ID and flat number.
 - **Admin console.** A private, role-based console: player database, imports and exports, teams, content, settings, administrators and the audit log.
 - **Live auction.** A server-authoritative bidding engine, an operator control room, a projector display and auction reports. Auctions run in the KPL category draw format (chits drawn at random per category, a garage for unsold players, and the last player going to the last team at the category's average price) or as a simple queue.
 

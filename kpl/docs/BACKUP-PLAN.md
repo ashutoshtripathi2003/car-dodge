@@ -75,7 +75,7 @@ If the code changed since you downloaded it, download the ZIP again and repeat s
 ## Auction day checklist
 
 **The day before**
-- [ ] Open the live site, sign in and check the dashboard. Open the Supabase dashboard so a free project does not pause.
+- [ ] Open the live site, sign in and check the dashboard. On GitHub, **Actions → Daily check-in** shows a green tick for the last few days (it keeps Supabase from pausing; see Deployment).
 - [ ] Netlify → **Usage**: enough credits left (each code update uses about 15). Do not merge code updates in the last few days unless needed.
 - [ ] Open the Vercel address and sign in: it works.
 - [ ] On the laptop: `npm start`, sign in at `http://localhost:3000/admin`: it works.

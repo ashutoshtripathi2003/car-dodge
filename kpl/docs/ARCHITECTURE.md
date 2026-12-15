@@ -73,8 +73,10 @@ one database that every module reads from and writes to.
   (protects against double-clicks and retries).
 * **Payments** are UPI transfers identified by their UTR. New registrations
   start as `payment_status = 'pending'`; only `review_players` can change it
-  (`set_payment_status`, audited), and a trigger refuses approval unless the
-  payment is `verified` or `offline`. Bank statements are matched on the
+  (`set_payment_status`, audited). The payment check is a record for the
+  committee only: there is no approval step, and the player triggers keep
+  every player `approved` and auction-eligible unless archived, whatever the
+  payment shows. Bank statements are matched on the
   server and never stored. Payment screenshots sit in the private
   `player-documents` bucket.
 * **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
@@ -103,7 +105,7 @@ one database that every module reads from and writes to.
 | --- | :-: | :-: | :-: | :-: |
 | `manage_admins`, `manage_settings`, `view_audit` | ✔ | | | |
 | `view_players` | ✔ | ✔ | ✔ | |
-| `review_players` (approve/reject/edit/notes) | ✔ | | ✔ | |
+| `review_players` (payments/edit/notes/archive) | ✔ | | ✔ | |
 | `export_players` | ✔ | | ✔ | |
 | `manage_teams` | ✔ | | | |
 | `manage_pool` (auction pool, categories) | ✔ | ✔ | | |
@@ -169,9 +171,9 @@ rejected by the database.
 /register (4 steps) ──► signed uploads to private Storage
         │
         ▼  server action: zod → rate limit → verify uploads → submit_registration()
-players (status = submitted, KPL27-xxxx)  ──► acknowledgement PDF
+players (auction-ready at once, KPL27-xxxx)  ──► acknowledgement PDF
         │
-        ▼  Registration Admin: review → approve → mark auction-eligible
+        ▼  Registration Admin: check the payment (received / issue / paid offline)
 Auction pool (auction_lots: category, base price, sequence) ◄── Excel/CSV import (column mapping + validation)
         │
         ▼  Live auction room (realtime)
