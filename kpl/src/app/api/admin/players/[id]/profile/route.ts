@@ -47,7 +47,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(90, 100, 125);
-  doc.text([p.flat_number && `Flat ${p.flat_number}`, p.playing_role && label(p.playing_role), label(p.status), p.age && `Age ${p.age}`].filter(Boolean).join("  |  "), textX, 49);
+  doc.text([p.flat_number && `Flat ${p.flat_number}`, p.playing_role && label(p.playing_role), p.age && `Age ${p.age}`].filter(Boolean).join("  |  "), textX, 49);
   if (p.team_name) doc.text(`Squad: ${p.team_name}${p.team_price ? ` for ${Number(p.team_price).toLocaleString("en-IN")}` : ""}`, textX, 55);
 
   const sections: [string, [string, unknown][]][] = [
@@ -62,7 +62,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       ["Checked", p.payment_verified_at ? new Date(p.payment_verified_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : null],
     ]],
     ["Registration", [
-      ["Status", label(p.status)], ["Status note", p.status_reason], ["Auction eligible", p.auction_eligible ? "Yes" : "No"],
+      ["Auction-ready", p.auction_eligible ? "Yes" : "No (archived)"],
       ["Auction status", label(p.auction_status)], ["Category", p.category_name], ["Source", label(p.source)],
       ["Registered", new Date(p.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })],
     ]],

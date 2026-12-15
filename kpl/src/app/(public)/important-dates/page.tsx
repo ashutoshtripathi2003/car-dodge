@@ -23,9 +23,9 @@ export default async function ImportantDatesPage() {
       note: s.registration_deadline ? `Last date to register: ${formatDateTime(s.registration_deadline)}` : null,
     },
     {
-      title: "Verification",
+      title: "Payment check",
       when: "Before the auction",
-      note: "The committee checks every payment and confirms each player for the auction pool.",
+      note: "The committee checks every payment. Everyone who registers goes into the auction.",
     },
     {
       title: "Player auction",

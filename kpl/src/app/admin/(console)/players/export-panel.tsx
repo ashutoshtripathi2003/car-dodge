@@ -37,7 +37,7 @@ export function ExportPanel({ search, matching }: { search: string; matching: nu
             <option value="filtered">Current filters ({matching})</option>
             <option value="all">All active players</option>
             <option value="approved">All active players</option>
-            <option value="eligible">Auction-eligible players</option>
+            <option value="eligible">Auction-ready players</option>
             <option value="jersey">Jersey order (with size totals)</option>
             <option value="status">By registration status</option>
           </Select>
