@@ -122,7 +122,11 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ token, details: d, photo: strip(photo), proof: strip(proof) }));
   }, [token, d, photo, proof, done]);
 
-  const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement>) => setD((s) => ({ ...s, [k]: e.target.value }));
+  const clearError = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: undefined } : e));
+  const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setD((s) => ({ ...s, [k]: e.target.value }));
+    clearError(k);
+  };
   const aria = (k: string) => ({ id: `reg-${k}`, "aria-invalid": Boolean(errors[k]) || undefined, "aria-describedby": errors[k] ? `reg-${k}-error` : undefined });
   const strip = (u: Uploaded) => ({ path: u.path, file_name: u.file_name, mime_type: u.mime_type, size_bytes: u.size_bytes });
 
@@ -196,7 +200,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               maxLength={16}
               placeholder="10 digits"
               value={d.mobile}
-              onChange={(e) => setD((s) => ({ ...s, mobile: e.target.value.replace(/[^\d +-]/g, "") }))}
+              onChange={(e) => { setD((s) => ({ ...s, mobile: e.target.value.replace(/[^\d +-]/g, "") })); clearError("mobile"); }}
             />
           </Field>
           <fieldset className="sm:col-span-2" aria-describedby={errors.playing_role ? "reg-playing_role-error" : undefined}>
@@ -230,7 +234,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               autoCapitalize="characters"
               maxLength={15}
               value={d.jersey_name}
-              onChange={(e) => setD((s) => ({ ...s, jersey_name: e.target.value.toUpperCase() }))}
+              onChange={(e) => { setD((s) => ({ ...s, jersey_name: e.target.value.toUpperCase() })); clearError("jersey_name"); }}
             />
           </Field>
           <fieldset className="sm:col-span-2" aria-describedby={errors.tshirt_size ? "reg-tshirt_size-error" : undefined}>
@@ -262,7 +266,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               kind="photo"
               token={token}
               value={photo}
-              onChange={setPhoto}
+              onChange={(u) => { setPhoto(u); clearError("photo"); }}
               error={errors.photo}
             />
           </div>
@@ -292,7 +296,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               placeholder="12 digits"
               className="max-w-xs font-display text-xl tracking-[0.12em] tabular"
               value={d.payment_utr}
-              onChange={(e) => setD((s) => ({ ...s, payment_utr: e.target.value.replace(/[^\d ]/g, "") }))}
+              onChange={(e) => { setD((s) => ({ ...s, payment_utr: e.target.value.replace(/[^\d ]/g, "") })); clearError("payment_utr"); }}
             />
           </Field>
           <UploadBox
@@ -302,7 +306,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             kind="payment_proof"
             token={token}
             value={proof}
-            onChange={setProof}
+            onChange={(u) => { setProof(u); clearError("payment_proof"); }}
             error={errors.payment_proof}
             compact
           />
@@ -312,7 +316,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             <Checkbox
               id="reg-consent"
               checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
+              onChange={(e) => { setConsent(e.target.checked); clearError("consent"); }}
               aria-invalid={Boolean(errors.consent) || undefined}
               label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
               description={
