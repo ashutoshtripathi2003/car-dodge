@@ -116,6 +116,7 @@ export async function submitRegistration(
       full_name: details.full_name,
       flat_number: details.flat_number,
       mobile: details.mobile,
+      playing_role: details.playing_role,
       jersey_name: details.jersey_name,
       tshirt_size: details.tshirt_size,
       photo_path: photo!.path,

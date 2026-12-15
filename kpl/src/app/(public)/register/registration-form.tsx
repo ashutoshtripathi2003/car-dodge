@@ -12,7 +12,7 @@ import { shrinkImage } from "@/lib/shrink-image";
 import { putToSignedUrl } from "@/lib/upload-client";
 import { readUpiQrFromUrl, upiPayLink } from "@/lib/upi-qr";
 import { TSHIRT_SIZES } from "@/lib/labels";
-import { registrationSchema, UPLOAD_RULES } from "@/lib/validation";
+import { REGISTRATION_ROLES, registrationSchema, UPLOAD_RULES } from "@/lib/validation";
 import { requestUploadUrl, submitRegistration } from "./actions";
 
 export interface RegistrationSetup {
@@ -35,8 +35,42 @@ interface Uploaded {
 }
 type Errors = Record<string, string | undefined>;
 
+const ROLE_NAME: Record<(typeof REGISTRATION_ROLES)[number], string> = { batsman: "Batsman", bowler: "Bowler", all_rounder: "All-rounder" };
+
+/** Simple line drawings: a bat, a ball, and bat with ball. */
+function Bat() {
+  return (
+    <g transform="rotate(40 20 20)">
+      <path d="M16 15.5h8v18a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
+      <path d="M20 15.5V4" strokeWidth="3" />
+    </g>
+  );
+}
+function Ball({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} />
+      <path d={`M${x - r * 0.22} ${y - r * 0.97}q${-r * 0.5} ${r * 0.97} 0 ${r * 1.94}M${x + r * 0.22} ${y - r * 0.97}q${r * 0.5} ${r * 0.97} 0 ${r * 1.94}`} strokeWidth="1.4" />
+    </g>
+  );
+}
+function RoleIcon({ role, className }: { role: (typeof REGISTRATION_ROLES)[number]; className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      {role === "batsman" && <Bat />}
+      {role === "bowler" && <Ball x={20} y={20} r={12} />}
+      {role === "all_rounder" && (
+        <>
+          <g transform="translate(-5 -1)"><Bat /></g>
+          <Ball x={29.5} y={29} r={6.5} />
+        </>
+      )}
+    </svg>
+  );
+}
+
 const DRAFT_KEY = "kpl-registration-draft-v2";
-const emptyDetails = { full_name: "", flat_number: "", mobile: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
+const emptyDetails = { full_name: "", flat_number: "", mobile: "", playing_role: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
 type Details = typeof emptyDetails;
 
 /**
@@ -102,7 +136,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
 
   function showErrors(errs: Errors) {
     setErrors(errs);
-    const order = ["full_name", "flat_number", "mobile", "jersey_name", "tshirt_size", "photo", "payment_utr", "payment_proof", "consent"];
+    const order = ["full_name", "flat_number", "mobile", "playing_role", "jersey_name", "tshirt_size", "photo", "payment_utr", "payment_proof", "consent"];
     const first = order.find((k) => errs[k]);
     if (first) requestAnimationFrame(() => {
       const el = document.getElementById(`reg-${first}`);
@@ -165,6 +199,30 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
               onChange={(e) => setD((s) => ({ ...s, mobile: e.target.value.replace(/[^\d +-]/g, "") }))}
             />
           </Field>
+          <fieldset className="sm:col-span-2" aria-describedby={errors.playing_role ? "reg-playing_role-error" : undefined}>
+            <legend className="mb-1.5 text-sm font-medium text-mist">
+              How do you play?<span className="ml-0.5 text-gold" aria-hidden>*</span>
+            </legend>
+            <div id="reg-playing_role" tabIndex={-1} className="grid grid-cols-3 gap-2 outline-none sm:gap-3">
+              {REGISTRATION_ROLES.map((role) => {
+                const on = d.playing_role === role;
+                return (
+                  <label
+                    key={role}
+                    className={cn(
+                      "group relative flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-2 pb-3 pt-4 text-center transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40",
+                      on ? "border-gold bg-gold/15 text-paper shadow-[0_0_0_1px_var(--color-gold)]" : errors.playing_role ? "border-danger text-mist" : "border-line text-mist hover:border-gold/60",
+                    )}
+                  >
+                    <input type="radio" name="playing_role" value={role} checked={on} onChange={set("playing_role")} className="sr-only" />
+                    <RoleIcon role={role} className={cn("size-10 transition", on ? "text-gold" : "text-steel group-hover:text-gold-light")} />
+                    <span className="font-display text-lg font-bold leading-none sm:text-xl">{ROLE_NAME[role]}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {errors.playing_role && <p id="reg-playing_role-error" role="alert" className="mt-1.5 text-sm text-danger">{errors.playing_role}</p>}
+          </fieldset>
           <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters">
             <Input
               {...aria("jersey_name")}

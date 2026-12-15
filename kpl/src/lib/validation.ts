@@ -63,6 +63,10 @@ export const utrField = z
   .transform((v) => v.replace(/[\s-]/g, ""))
   .pipe(z.string().regex(/^\d{12}$/, "Enter the 12-digit UPI reference number (digits only)"));
 
+/** Roles a player picks when registering. Wicketkeeper stays an admin-only label. */
+export const REGISTRATION_ROLES = ["batsman", "bowler", "all_rounder"] as const;
+export const registrationRoleField = z.enum(REGISTRATION_ROLES, { error: "Choose how you play" });
+
 export const tshirtSizeField = z.enum(TSHIRT_SIZES, { error: "Choose your T-shirt size" });
 
 export const uploadedFileSchema = z.object({
@@ -80,6 +84,7 @@ export const registrationSchema = z.object({
   full_name: nameField,
   flat_number: flatField,
   mobile: mobileField,
+  playing_role: registrationRoleField,
   jersey_name: jerseyNameField,
   tshirt_size: tshirtSizeField,
   photo: uploadedFileSchema.nullable().refine((v) => v !== null, "Upload a recent photo of yourself"),
