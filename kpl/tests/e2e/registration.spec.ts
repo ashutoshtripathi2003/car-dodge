@@ -41,6 +41,9 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await page.fill("#reg-mobile", "+91 98765 43210");
   await expect(page.locator("#reg-playing_role-error")).toHaveText("Choose your playing role");
   await page.locator('label:has(input[name="playing_role"][value="bowler"])').click();
+  // An error goes away as soon as the field is fixed.
+  await expect(page.locator("#reg-playing_role-error")).toHaveCount(0);
+  await expect(page.getByText("Enter a 10-digit mobile number")).toHaveCount(0);
 
   await page.fill("#reg-payment_utr", `${ref.slice(0, 4)} ${ref.slice(4, 8)} ${ref.slice(8)}`);
   await page.getByRole("button", { name: /Submit registration/ }).click();
