@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { CalendarDays, Gavel, MapPin, Trophy, Users } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
-import { Badge, LiveDot } from "@/components/ui/badge";
+import { LiveDot } from "@/components/ui/badge";
 import { Countdown } from "@/components/public/countdown";
 import { HeroHeadline } from "@/components/public/hero-headline";
 import { StadiumBackdrop } from "@/components/public/stadium-backdrop";
@@ -13,17 +13,11 @@ import {
   registrationIsOpen,
 } from "@/lib/public-data";
 import { publicStorageUrl } from "@/lib/env";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { label } from "@/lib/labels";
 import { signPaths } from "@/lib/storage";
 
 export const revalidate = 60;
-
-const JOURNEY = [
-  { title: "Register", text: "Fill in the short form and pay the fee by UPI. It covers your jersey and player food coupon." },
-  { title: "Auction", text: "The team owners pick their players at a live auction, category by category." },
-  { title: "Match day", text: "The teams play for the KPL 2027 trophy." },
-];
 
 export default async function HomePage() {
   const [settings, stats, teams, sponsors, auctionSettings, results] = await Promise.all([
@@ -62,7 +56,7 @@ export default async function HomePage() {
           <p className="mt-6 max-w-xl text-lg text-mist sm:text-xl">{settings.hero_subtext}</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/register" className={buttonClass("gold", "lg")}>
-              {open ? "Register as a player" : "Registration details"}
+              {open ? "Register now" : "Registration details"}
             </Link>
             <Link href="/rules" className={buttonClass("outline", "lg")}>
               Rules
@@ -73,7 +67,7 @@ export default async function HomePage() {
             <div>
               <p className="mb-3 flex items-center gap-2 text-sm text-mist">
                 <CalendarDays className="size-4 text-gold" aria-hidden />
-                League starts {formatDate(settings.tournament_starts_at, { weekday: "long" })} at {settings.venue}
+                League starts {formatDate(settings.tournament_starts_at, { weekday: "long" })}
               </p>
               <Countdown target={settings.tournament_starts_at} />
             </div>
@@ -109,67 +103,6 @@ export default async function HomePage() {
           </ol>
         </Section>
       )}
-
-      {/* REGISTRATION */}
-      <div className="relative overflow-hidden border-y border-line bg-night">
-        <div className="pointer-events-none absolute -left-40 top-0 size-[32rem] rounded-full bg-gold/10 blur-3xl" aria-hidden />
-        <Section className="relative">
-          <div className="grid gap-12 lg:grid-cols-[1fr_1.3fr] lg:items-center">
-            <div>
-              <h2 className="font-display text-6xl font-black leading-[0.9] sm:text-7xl">Play in KPL 2027.</h2>
-              <p className="mt-5 max-w-md text-mist">
-                {open
-                  ? `Registration is open${settings.registration_deadline ? ` until ${formatDateTime(settings.registration_deadline)}` : ""}. It takes about two minutes. Keep a recent photo ready.`
-                  : "Registrations for this season are closed. See you at the auction."}
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/register" className={buttonClass("gold", "lg")}>
-                  {open ? "Start registration" : "Registration details"}
-                </Link>
-                <Link href="/rules" className={buttonClass("ghost", "lg")}>
-                  Read the rules
-                </Link>
-              </div>
-            </div>
-            <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line">
-              {JOURNEY.map((s, i) => (
-                <li key={s.title} className="flex items-center gap-6 bg-ink/90 p-6">
-                  <span className="w-10 shrink-0 font-display text-5xl font-black text-metal">{i + 1}</span>
-                  <span>
-                    <h3 className="text-lg font-semibold">{s.title}</h3>
-                    <p className="mt-1 text-sm text-steel">{s.text}</p>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Section>
-      </div>
-
-      {/* AUCTION */}
-      <Section>
-        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr]">
-          <div>
-            <div className="flex items-center gap-3">
-              <Gavel className="size-8 text-gold" aria-hidden />
-              {live ? <Badge tone="ember"><LiveDot /> Live now</Badge> : <Badge tone="gold">Player auction</Badge>}
-            </div>
-            <h2 className="mt-4 font-display text-5xl font-extrabold leading-[0.95] sm:text-6xl">The KPL 2027 player auction</h2>
-            <p className="mt-4 max-w-lg text-mist">
-              The team owners build their squads at a live auction. Every approved player gets a base price, the bidding is shown on the big screen, and every team has the same amount to spend.
-            </p>
-            <Link href="/auction" className={buttonClass("outline", "lg", "mt-8")}>
-              How the auction works
-            </Link>
-          </div>
-          <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-2xl border border-line bg-line">
-            <Fact icon={<CalendarDays />} k="Auction date" v={settings.auction_date ? formatDateTime(settings.auction_date) : "To be announced"} />
-            <Fact icon={<MapPin />} k="Venue" v={settings.auction_venue ?? "To be announced"} />
-            <Fact icon={<Trophy />} k="Purse per team" v={auctionSettings ? formatMoney(auctionSettings.default_purse, auctionSettings.currency_symbol) : "—"} />
-            <Fact icon={<Users />} k="Squad size" v={auctionSettings ? `${auctionSettings.min_squad_size}–${auctionSettings.max_squad_size} players` : "—"} />
-          </dl>
-        </div>
-      </Section>
 
       {/* TEAMS */}
       {teams.length > 0 && (
@@ -261,17 +194,5 @@ export default async function HomePage() {
         </div>
       )}
     </>
-  );
-}
-
-function Fact({ icon, k, v }: { icon: React.ReactNode; k: string; v: string }) {
-  return (
-    <div className="bg-night p-6">
-      <dt className="flex items-center gap-2 text-sm text-steel [&>svg]:size-4 [&>svg]:text-gold">
-        {icon}
-        {k}
-      </dt>
-      <dd className="mt-2 font-display text-2xl font-bold leading-tight">{v}</dd>
-    </div>
   );
 }
