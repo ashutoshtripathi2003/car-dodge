@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CalendarDays, MapPin } from "lucide-react";
 import { PageHero } from "@/components/public/section";
 import { buttonClass } from "@/components/ui/button";
 import { getSiteSettings, registrationIsOpen } from "@/lib/public-data";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { publicStorageUrl } from "@/lib/env";
 import { RegistrationForm } from "./registration-form";
 
@@ -16,17 +17,36 @@ export const metadata: Metadata = {
 export default async function RegisterPage() {
   const s = await getSiteSettings();
   const open = registrationIsOpen(s);
+  // KPL 2026 was Season 4, so the season number follows from the year.
+  const seasonNumber = Number(s.season) - 2022;
   return (
     <>
       <PageHero
-        title={open ? "Your season starts here" : "Player registration"}
+        eyebrow={`${s.short_name} ${s.season}  |  Season ${seasonNumber}`}
+        title={open ? `${s.short_name} is back` : "Player registration"}
         intro={
           open
-            ? `Register for the ${s.short_name} ${s.season} player auction. One form, one payment, and you are in the pool. The team owners are waiting to bid.`
+            ? `Season ${seasonNumber} of the ${s.tournament_name} is here, with the same passion, energy and love for cricket. Player registrations are now open. Join us, be part of the action, and help make Season ${seasonNumber} the best one yet.`
             : "Registrations are closed for this season."
         }
       >
-        {s.registration_deadline && open && <p className="mt-6 text-sm text-mist">Closes {formatDateTime(s.registration_deadline)}</p>}
+        {open && (
+          <ul className="mt-7 flex flex-wrap gap-3 text-sm">
+            {s.tournament_starts_at && (
+              <li className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-paper">
+                <CalendarDays className="size-4 text-gold" aria-hidden />
+                {formatDate(s.tournament_starts_at, { weekday: "long", month: "long" })}
+              </li>
+            )}
+            {s.venue && (
+              <li className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-paper">
+                <MapPin className="size-4 text-gold" aria-hidden />
+                {s.venue}
+              </li>
+            )}
+          </ul>
+        )}
+        {s.registration_deadline && open && <p className="mt-5 text-sm text-mist">Registrations close {formatDateTime(s.registration_deadline)}</p>}
       </PageHero>
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
         {open ? (
