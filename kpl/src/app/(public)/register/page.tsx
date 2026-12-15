@@ -19,10 +19,10 @@ export default async function RegisterPage() {
   return (
     <>
       <PageHero
-        title="Player registration"
+        title={open ? "Your season starts here" : "Player registration"}
         intro={
           open
-            ? `Register for the ${s.short_name} ${s.season} player auction. It takes about two minutes.`
+            ? `Register for the ${s.short_name} ${s.season} player auction. One form, one payment, and you are in the pool. The team owners are waiting to bid.`
             : "Registrations are closed for this season."
         }
       >
