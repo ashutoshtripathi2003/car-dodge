@@ -643,9 +643,6 @@ function Confirmation({ details, setup }: { details: Details; setup: Registratio
       <CheckCircle2 className="mx-auto size-14 text-success" aria-hidden />
       <h2 className="mt-5 font-display text-5xl font-extrabold">Registration received</h2>
       <p className="mt-3 text-lg text-mist">Thank you, {details.full_name.trim().split(" ")[0]}. You are registered for {setup.tournament}.</p>
-      <p className="mx-auto mt-6 max-w-lg text-sm text-steel">
-        The committee will check your ₹{setup.fee.toLocaleString("en-IN")} payment and confirm your place in the player auction. Nothing more to do for now.
-      </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Link href="/important-dates" className={buttonClass("gold", "lg")}>Important dates</Link>
         <Link href="/" className={buttonClass("outline", "lg")}>Back to home</Link>
