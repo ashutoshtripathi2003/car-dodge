@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, Gavel } from "lucide-react";
 import { PageHero } from "@/components/public/section";
 import { buttonClass } from "@/components/ui/button";
 import { getSiteSettings, registrationIsOpen } from "@/lib/public-data";
@@ -42,17 +42,16 @@ export default async function RegisterPage() {
       >
         {open && (
           <ul className="mt-7 flex flex-wrap gap-3 text-sm">
-            {s.tournament_starts_at && (
-              <li className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-paper">
-                <CalendarDays className="size-4 text-gold" aria-hidden />
-                {formatDate(s.tournament_starts_at, { weekday: "long", month: "long" })}
-              </li>
-            )}
-            {s.venue && (
-              <li className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-paper">
-                <MapPin className="size-4 text-gold" aria-hidden />
-                {s.venue}
-              </li>
+            {[
+              { label: "Player auction", at: s.auction_date, icon: Gavel },
+              { label: "League starts", at: s.tournament_starts_at, icon: CalendarDays },
+            ].map(({ label, at, icon: Icon }) =>
+              at ? (
+                <li key={label} className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-paper">
+                  <Icon className="size-4 text-gold" aria-hidden />
+                  <span className="text-mist">{label}:</span> {formatDate(at, { weekday: "long", month: "long" })}
+                </li>
+              ) : null,
             )}
           </ul>
         )}
