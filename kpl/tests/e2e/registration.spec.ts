@@ -39,6 +39,8 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await expect(page.getByText(/12-digit/).first()).toBeVisible();
   await expect(page.getByText("Enter a 10-digit mobile number")).toBeVisible();
   await page.fill("#reg-mobile", "+91 98765 43210");
+  await expect(page.locator("#reg-playing_role-error")).toHaveText("Choose how you play");
+  await page.locator('label:has(input[name="playing_role"][value="bowler"])').click();
 
   await page.fill("#reg-payment_utr", `${ref.slice(0, 4)} ${ref.slice(4, 8)} ${ref.slice(8)}`);
   await page.getByRole("button", { name: /Submit registration/ }).click();
@@ -56,6 +58,7 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await page.fill("#reg-full_name", `${name} Again`);
   await page.fill("#reg-flat_number", flat());
   await page.fill("#reg-mobile", "9876543210");
+  await page.locator('label:has(input[name="playing_role"][value="batsman"])').click();
   await page.fill("#reg-jersey_name", "AGAIN");
   await page.locator('label:has(input[name="tshirt_size"][value="M"])').click();
   await choose(page, "#reg-photo", { name: "photo.png", mimeType: "image/png", buffer: PNG });

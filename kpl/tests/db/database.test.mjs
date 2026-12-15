@@ -46,6 +46,7 @@ function playerPayload(overrides = {}) {
     full_name: `Player ${counter}`,
     flat_number: `a-${counter % 100000}`,
     mobile: '9876543210',
+    playing_role: 'bowler',
     jersey_name: 'rocky',
     tshirt_size: 'L',
     photo_path: `registrations/${uid()}/photo.jpg`,
@@ -179,6 +180,12 @@ describe('registration', () => {
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: undefined })])), /10-digit mobile/);
     await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: '12345 67890' })])), /10-digit mobile/);
     await asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: '09876543210' })]));
+    // The role is saved; a missing role is accepted (older page), anything outside the three choices is refused.
+    const role = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ playing_role: 'all_rounder' })]));
+    assert.equal(await asSuper((c) => c.query('select playing_role from public.players where id = $1', [role.player_id]).then((x) => x.rows[0].playing_role)), 'all_rounder');
+    const noRole = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ playing_role: undefined })]));
+    assert.equal(await asSuper((c) => c.query('select playing_role from public.players where id = $1', [noRole.player_id]).then((x) => x.rows[0].playing_role)), null);
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ playing_role: 'wicketkeeper' })])), /batsman, bowler or all-rounder/);
   });
   test('honours the registration window and needs UPI set up and a 12-digit reference', async () => {
     await asSuper((c) => c.query('update public.site_settings set registration_open = false'));

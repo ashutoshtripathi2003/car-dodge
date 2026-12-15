@@ -69,6 +69,7 @@ export async function registerPlayer(page: Page, p: { name: string; flat: string
   await page.fill("#reg-full_name", p.name);
   await page.fill("#reg-flat_number", p.flat);
   await page.fill("#reg-mobile", "98765 43210");
+  await page.locator('label:has(input[name="playing_role"][value="all_rounder"])').click();
   await page.fill("#reg-jersey_name", p.name.split(" ")[0]);
   await page.locator(`label:has(input[name="tshirt_size"][value="${p.size ?? "L"}"])`).click();
   await choose(page, "#reg-photo", { name: "photo.png", mimeType: "image/png", buffer: PNG });
