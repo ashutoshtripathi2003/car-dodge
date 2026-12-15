@@ -265,7 +265,7 @@ function AddPlayers({ auctionId, categories, symbol, defaultPrice, onClose }: { 
               </tbody>
             </table>
           ) : (
-            <p className="px-4 py-6 text-sm text-steel">{searching || found === null ? "Searching…" : "No players available. Approve players and mark them auction-eligible in the player database first."}</p>
+            <p className="px-4 py-6 text-sm text-steel">{searching || found === null ? "Searching…" : "No players available. Everyone registered is already in a squad or in this pool, or archived."}</p>
           )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
