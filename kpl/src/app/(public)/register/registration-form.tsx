@@ -201,7 +201,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           </Field>
           <fieldset className="sm:col-span-2" aria-describedby={errors.playing_role ? "reg-playing_role-error" : undefined}>
             <legend className="mb-1.5 text-sm font-medium text-mist">
-              How do you play?<span className="ml-0.5 text-gold" aria-hidden>*</span>
+              Playing role<span className="ml-0.5 text-gold" aria-hidden>*</span>
             </legend>
             <div id="reg-playing_role" tabIndex={-1} className="grid grid-cols-3 gap-2 outline-none sm:gap-3">
               {REGISTRATION_ROLES.map((role) => {

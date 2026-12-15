@@ -39,7 +39,7 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await expect(page.getByText(/12-digit/).first()).toBeVisible();
   await expect(page.getByText("Enter a 10-digit mobile number")).toBeVisible();
   await page.fill("#reg-mobile", "+91 98765 43210");
-  await expect(page.locator("#reg-playing_role-error")).toHaveText("Choose how you play");
+  await expect(page.locator("#reg-playing_role-error")).toHaveText("Choose your playing role");
   await page.locator('label:has(input[name="playing_role"][value="bowler"])').click();
 
   await page.fill("#reg-payment_utr", `${ref.slice(0, 4)} ${ref.slice(4, 8)} ${ref.slice(8)}`);

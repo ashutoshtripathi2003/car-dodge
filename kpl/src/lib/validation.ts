@@ -65,7 +65,7 @@ export const utrField = z
 
 /** Roles a player picks when registering. Wicketkeeper stays an admin-only label. */
 export const REGISTRATION_ROLES = ["batsman", "bowler", "all_rounder"] as const;
-export const registrationRoleField = z.enum(REGISTRATION_ROLES, { error: "Choose how you play" });
+export const registrationRoleField = z.enum(REGISTRATION_ROLES, { error: "Choose your playing role" });
 
 export const tshirtSizeField = z.enum(TSHIRT_SIZES, { error: "Choose your T-shirt size" });
 
