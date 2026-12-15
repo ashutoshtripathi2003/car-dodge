@@ -4,7 +4,7 @@ import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
 import { adminPlayerSchema } from "@/lib/validation";
 import { PAYMENT_STATUSES, REGISTRATION_STATUSES } from "@/lib/labels";
-import { signPath } from "@/lib/storage";
+import { deleteStoredFiles, signPath } from "@/lib/storage";
 import { R2_PREFIX } from "@/lib/file-paths";
 
 /** A photo an administrator uploaded (see upload-actions), in Supabase Storage or R2. */
@@ -42,6 +42,21 @@ export async function bulkSetArchived(input: { ids: string[]; archived: boolean 
     const n = rows?.length ?? 0;
     return { ok: true as const, data: n, message: `${n} player${n === 1 ? "" : "s"} ${p.archived ? "archived" : "restored"}.` };
   }, { revalidate: REVALIDATE });
+}
+
+/** Permanently delete players and their files. Super Admin only; the database checks again. */
+export async function deletePlayers(input: { ids: string[] }) {
+  return adminAction("manage_settings", async ({ supabase }) => {
+    const p = z.object({ ids: ids.max(500) }).parse(input);
+    const res = must(await supabase.rpc("delete_players", { p_player_ids: p.ids })) as {
+      deleted: number;
+      files: { bucket: "player-photos" | "player-documents"; path: string }[];
+    };
+    const failed = await deleteStoredFiles(res.files);
+    const n = res.deleted;
+    const msg = `${n} player${n === 1 ? "" : "s"} deleted permanently.`;
+    return { ok: true as const, data: n, message: failed ? `${msg} ${failed} file${failed === 1 ? "" : "s"} could not be removed from storage.` : msg };
+  }, { revalidate: [...REVALIDATE, "/"] });
 }
 
 type PlayerInput = z.infer<typeof adminPlayerSchema>;

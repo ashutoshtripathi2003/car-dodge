@@ -87,6 +87,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             id: p.id, status: p.status, auction_eligible: p.auction_eligible, is_archived: p.is_archived, in_squad: Boolean(p.team_name),
             paid: p.payment_status === "verified" || p.payment_status === "offline",
           }}
+          canDelete={can(ctx, "manage_settings")}
         />
       )}
 
