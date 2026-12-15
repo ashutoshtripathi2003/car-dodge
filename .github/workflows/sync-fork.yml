@@ -1,0 +1,27 @@
+# Keeps a fork of this repository up to date with it, so a site deployed
+# from the fork (for example on Vercel) picks up every merged change without
+# anyone pressing "Sync fork". It does nothing in the original repository.
+name: Sync fork
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-fork
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Bring main up to date with the original repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
