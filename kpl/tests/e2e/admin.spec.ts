@@ -72,3 +72,23 @@ test("payments are matched from a bank statement, then the player can be approve
   await page.locator("dialog[open]").getByRole("button", { name: "Set to Approved" }).click();
   expect(await nextToast(page)).toMatch(/Approved/);
 });
+
+test("a super admin deletes a player permanently, with the photo", async ({ page, context }) => {
+  const name = `Delete Me ${runTag()}`;
+  await registerPlayer(await context.newPage(), { name, flat: flat(), utr: utr() });
+
+  await signIn(page);
+  await page.goto(`/admin/players?q=${encodeURIComponent(name)}`);
+  await page.getByRole("link", { name }).click();
+  await page.getByRole("button", { name: "Delete permanently" }).click();
+  const dialog = page.locator("dialog[open]");
+  const confirm = dialog.getByRole("button", { name: "Delete permanently" });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel(/Type DELETE to confirm/).fill("delete");
+  await confirm.click();
+  expect(await nextToast(page)).toMatch(/1 player deleted permanently\.$/);
+  await expect(page).toHaveURL(/\/admin\/players$/);
+
+  await page.goto(`/admin/players?q=${encodeURIComponent(name)}&archived=all`);
+  await expect(page.getByRole("link", { name })).toHaveCount(0);
+});

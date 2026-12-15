@@ -54,7 +54,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
             )}
           </EmptyState>
         ) : (
-          <PlayerTable rows={data as unknown as PlayerRow[]} canReview={can(ctx, "review_players")} />
+          <PlayerTable rows={data as unknown as PlayerRow[]} canReview={can(ctx, "review_players")} canDelete={can(ctx, "manage_settings")} />
         )}
         {total > 0 && (
           <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm text-steel" aria-label="Pages">

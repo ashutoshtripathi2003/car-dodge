@@ -13,12 +13,12 @@ import { formatDateTime } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { Player } from "@/lib/types";
 import {
-  addNote, bulkSetArchived, bulkSetEligibility, openDocument, openPaymentProof, setPaymentStatus, setPlayerPhoto, setPlayerStatus, updatePlayer,
+  addNote, bulkSetArchived, bulkSetEligibility, deletePlayers, openDocument, openPaymentProof, setPaymentStatus, setPlayerPhoto, setPlayerStatus, updatePlayer,
 } from "../actions";
 
-type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | null;
+type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | { kind: "delete" } | null;
 
-export function PlayerControls({ player }: { player: { id: string; status: string; auction_eligible: boolean; is_archived: boolean; in_squad: boolean; paid: boolean } }) {
+export function PlayerControls({ player, canDelete = false }: { player: { id: string; status: string; auction_eligible: boolean; is_archived: boolean; in_squad: boolean; paid: boolean }; canDelete?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState<Pending>(null);
   const [busy, start] = useTransition();
@@ -30,7 +30,13 @@ export function PlayerControls({ player }: { player: { id: string; status: strin
       const res =
         pending.kind === "status" ? await setPlayerStatus(player.id, pending.status, reason || undefined)
         : pending.kind === "eligible" ? await bulkSetEligibility({ ids: [player.id], eligible: pending.value })
-        : await bulkSetArchived({ ids: [player.id], archived: pending.value });
+        : pending.kind === "archive" ? await bulkSetArchived({ ids: [player.id], archived: pending.value })
+        : await deletePlayers({ ids: [player.id] });
+      if (res.ok && pending.kind === "delete") {
+        toast.success(res.message);
+        router.replace("/admin/players");
+        return;
+      }
       if (res.ok) {
         toast.success(pending.kind === "status" ? `Status set to ${label(pending.status)}.` : res.message);
         setPending(null);
@@ -67,6 +73,11 @@ export function PlayerControls({ player }: { player: { id: string; status: strin
           <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "archive", value: !player.is_archived })}>
             {player.is_archived ? "Restore" : "Archive"}
           </Button>
+          {canDelete && (
+            <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setPending({ kind: "delete" })}>
+              Delete permanently
+            </Button>
+          )}
         </>
       )}
       <ConfirmDialog
@@ -76,10 +87,11 @@ export function PlayerControls({ player }: { player: { id: string; status: strin
         busy={busy}
         requireReason={needsReason}
         reasonLabel="Note for the player (shown on their status page)"
-        title={pending?.kind === "status" ? `Set status to ${label(pending.status)}?` : pending?.kind === "eligible" ? (pending.value ? "Mark this player auction-eligible?" : "Remove auction eligibility?") : pending?.value ? "Archive this player?" : "Restore this player?"}
-        description={pending?.kind === "archive" && pending.value ? "Archived players are hidden from lists and lose auction eligibility." : undefined}
-        confirmLabel={pending?.kind === "status" ? `Set to ${label(pending.status)}` : pending?.kind === "eligible" ? (pending.value ? "Mark eligible" : "Remove") : pending?.value ? "Archive" : "Restore"}
-        tone={pending?.kind === "status" && pending.status === "rejected" ? "danger" : "gold"}
+        confirmWord={pending?.kind === "delete" ? "DELETE" : undefined}
+        title={pending?.kind === "delete" ? "Delete this player permanently?" : pending?.kind === "status" ? `Set status to ${label(pending.status)}?` : pending?.kind === "eligible" ? (pending.value ? "Mark this player auction-eligible?" : "Remove auction eligibility?") : pending?.value ? "Archive this player?" : "Restore this player?"}
+        description={pending?.kind === "delete" ? "Their registration, photo and payment screenshot are erased for good. This cannot be undone. To hide a player and keep the record, use Archive instead." : pending?.kind === "archive" && pending.value ? "Archived players are hidden from lists and lose auction eligibility." : undefined}
+        confirmLabel={pending?.kind === "delete" ? "Delete permanently" : pending?.kind === "status" ? `Set to ${label(pending.status)}` : pending?.kind === "eligible" ? (pending.value ? "Mark eligible" : "Remove") : pending?.value ? "Archive" : "Restore"}
+        tone={pending?.kind === "delete" || (pending?.kind === "status" && pending.status === "rejected") ? "danger" : "gold"}
       />
     </div>
   );

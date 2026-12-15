@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isR2Path, storageKey } from "@/lib/file-paths";
-import { presignDownload, presignUpload, r2Enabled, readR2, type FileTarget } from "@/lib/r2";
+import { deleteR2, presignDownload, presignUpload, r2Enabled, readR2, type FileTarget } from "@/lib/r2";
 
 type PrivateBucket = "player-photos" | "player-documents";
 type StorageClient = Pick<ReturnType<typeof createAdminClient>, "storage">;
@@ -64,4 +64,36 @@ export async function readStoredFile(bucket: FileTarget, path: string, as?: Stor
 export async function r2UploadTarget(bucket: FileTarget, path: string, contentType: string, size: number) {
   if (!r2Enabled()) return null;
   return { path: `r2:${path}`, url: await presignUpload(bucket, path, contentType, size) };
+}
+
+/**
+ * Delete stored files from R2 or Supabase Storage. Call only after the caller
+ * is authorised to delete them. Failures are logged and counted, not thrown, so
+ * a missing file never blocks the rest.
+ */
+export async function deleteStoredFiles(files: { bucket: PrivateBucket; path: string }[]): Promise<number> {
+  let failed = 0;
+  const supa: Record<string, string[]> = {};
+  await Promise.all(
+    files.map(async (f) => {
+      if (!isR2Path(f.path)) {
+        (supa[f.bucket] ??= []).push(f.path);
+        return;
+      }
+      try {
+        await deleteR2(f.bucket, storageKey(f.path));
+      } catch (e) {
+        failed++;
+        console.error("R2 delete failed", e);
+      }
+    }),
+  );
+  for (const [bucket, paths] of Object.entries(supa)) {
+    const { error } = await createAdminClient().storage.from(bucket).remove(paths);
+    if (error) {
+      failed += paths.length;
+      console.error("Storage delete failed", error);
+    }
+  }
+  return failed;
 }

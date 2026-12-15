@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
-import { Field, Textarea } from "./field";
+import { Field, Input, Textarea } from "./field";
 
 /**
  * Confirmation for critical actions. With `requireReason`, the operator must
@@ -19,6 +19,7 @@ export function ConfirmDialog({
   requireReason,
   reasonLabel = "Reason",
   busy,
+  confirmWord,
   children,
 }: {
   open: boolean;
@@ -31,15 +32,19 @@ export function ConfirmDialog({
   requireReason?: boolean;
   reasonLabel?: string;
   busy?: boolean;
+  /** The person must type this word before the confirm button works. */
+  confirmWord?: string;
   children?: ReactNode;
 }) {
   const [reason, setReason] = useState("");
-  const ok = !requireReason || reason.trim().length >= 3;
+  const [typed, setTyped] = useState("");
+  const ok = (!requireReason || reason.trim().length >= 3) && (!confirmWord || typed.trim().toUpperCase() === confirmWord);
   return (
     <Dialog
       open={open}
       onClose={() => {
         setReason("");
+        setTyped("");
         onClose();
       }}
       title={title}
@@ -57,6 +62,7 @@ export function ConfirmDialog({
             onClick={() => {
               onConfirm(reason.trim());
               setReason("");
+              setTyped("");
             }}
           >
             {confirmLabel}
@@ -65,6 +71,11 @@ export function ConfirmDialog({
       }
     >
       {children}
+      {confirmWord && (
+        <Field label={`Type ${confirmWord} to confirm`} htmlFor="confirm-word" required>
+          <Input id="confirm-word" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+        </Field>
+      )}
       {requireReason && (
         <Field label={reasonLabel} htmlFor="confirm-reason" hint="Recorded in the audit log." required>
           <Textarea id="confirm-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" autoFocus />

@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/confirm";
 import { Select } from "@/components/ui/field";
 import { formatDate } from "@/lib/format";
 import { label, REGISTRATION_STATUSES, ROLE_SHORT, type PlayingRole } from "@/lib/labels";
-import { bulkSetArchived, bulkSetEligibility, bulkSetStatus } from "./actions";
+import { bulkSetArchived, bulkSetEligibility, bulkSetStatus, deletePlayers } from "./actions";
 
 export interface PlayerRow {
   id: string;
@@ -37,9 +37,9 @@ const AUCTION_TEXT: Record<string, string> = {
   eligible: "Eligible", not_in_pool: "", queued: "In pool", live: "On the block", sold: "Sold", unsold: "Unsold", withdrawn: "Withdrawn",
 };
 
-type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | null;
+type Pending = { kind: "status"; status: string } | { kind: "eligible"; value: boolean } | { kind: "archive"; value: boolean } | { kind: "delete" } | null;
 
-export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview: boolean }) {
+export function PlayerTable({ rows, canReview, canDelete = false }: { rows: PlayerRow[]; canReview: boolean; canDelete?: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Pending>(null);
@@ -54,7 +54,8 @@ export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview:
       const res =
         pending.kind === "status" ? await bulkSetStatus({ ids, status: pending.status, reason: reason || undefined })
         : pending.kind === "eligible" ? await bulkSetEligibility({ ids, eligible: pending.value })
-        : await bulkSetArchived({ ids, archived: pending.value });
+        : pending.kind === "archive" ? await bulkSetArchived({ ids, archived: pending.value })
+        : await deletePlayers({ ids });
       if (res.ok) {
         toast.success(res.message);
         setSelected(new Set());
@@ -80,6 +81,7 @@ export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview:
           <Button size="sm" variant="subtle" onClick={() => setPending({ kind: "archive", value: !rows.find((r) => selected.has(r.id))?.is_archived })}>
             {rows.find((r) => selected.has(r.id))?.is_archived ? "Restore" : "Archive"}
           </Button>
+          {canDelete && <Button size="sm" variant="danger" onClick={() => setPending({ kind: "delete" })}>Delete permanently</Button>}
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
       )}
@@ -144,17 +146,20 @@ export function PlayerTable({ rows, canReview }: { rows: PlayerRow[]; canReview:
         title={
           pending?.kind === "status" ? `Set ${selected.size} player${selected.size === 1 ? "" : "s"} to ${label(pending.status)}?`
           : pending?.kind === "eligible" ? (pending.value ? `Mark ${selected.size} as auction-eligible?` : `Remove auction eligibility from ${selected.size}?`)
+          : pending?.kind === "delete" ? `Delete ${selected.size} player${selected.size === 1 ? "" : "s"} permanently?`
           : pending?.kind === "archive" ? (pending.value ? `Archive ${selected.size} player${selected.size === 1 ? "" : "s"}?` : `Restore ${selected.size} player${selected.size === 1 ? "" : "s"}?`)
           : ""
         }
         description={
           pending?.kind === "eligible" && pending.value ? "Only approved, active players can be made eligible."
           : pending?.kind === "archive" && pending.value ? "Archived players are hidden from lists and lose auction eligibility. You can restore them later."
+          : pending?.kind === "delete" ? "Their registration, photo and payment screenshot are erased for good. This cannot be undone. Players on a team or in an auction cannot be deleted."
           : pending?.kind === "status" ? "Players in a team squad can't change status until they are released."
           : undefined
         }
-        confirmLabel={pending?.kind === "status" ? `Set to ${label(pending.status)}` : pending?.kind === "eligible" ? (pending.value ? "Mark eligible" : "Remove eligibility") : pending?.value ? "Archive" : "Restore"}
-        tone={pending?.kind === "status" && pending.status === "rejected" ? "danger" : "gold"}
+        confirmWord={pending?.kind === "delete" ? "DELETE" : undefined}
+        confirmLabel={pending?.kind === "delete" ? "Delete permanently" : pending?.kind === "status" ? `Set to ${label(pending.status)}` : pending?.kind === "eligible" ? (pending.value ? "Mark eligible" : "Remove eligibility") : pending?.value ? "Archive" : "Restore"}
+        tone={pending?.kind === "delete" || (pending?.kind === "status" && pending.status === "rejected") ? "danger" : "gold"}
       />
     </>
   );
