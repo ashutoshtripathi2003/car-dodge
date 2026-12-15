@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHero } from "@/components/public/section";
 import { LiveTicker } from "@/components/public/live-ticker";
-import { RichText } from "@/components/ui/misc";
+import { SectionedText } from "@/components/public/sectioned-text";
 import { getAuctionResults, getAuctionSettingsPublic, getPage, getSiteSettings } from "@/lib/public-data";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { label } from "@/lib/labels";
@@ -30,7 +30,7 @@ export default async function AuctionPage() {
         {settings.publish_auction_results && <LiveTicker currency={sym} />}
 
         <div className="grid gap-12 lg:grid-cols-[1.3fr_1fr]">
-          {page && <RichText text={page.body} className="text-lg" />}
+          {page && <SectionedText text={page.body} layout="stacked" />}
           <aside className="self-start rounded-2xl border border-line bg-night/60 p-6">
             <h2 className="font-display text-3xl font-bold">Auction rules</h2>
             <dl className="mt-5 space-y-4 text-sm">
