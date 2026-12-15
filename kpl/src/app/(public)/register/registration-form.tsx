@@ -200,15 +200,19 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
       </section>
 
       <section aria-labelledby="reg-pay-title">
-        <SectionTitle id="reg-pay-title" step={2} title={`Pay ₹${setup.fee.toLocaleString("en-IN")}`} />
+        <SectionTitle id="reg-pay-title" step={2} title="Pay the fee" />
         <PaymentPanel setup={setup} />
+      </section>
+
+      <section aria-labelledby="reg-confirm-title">
+        <SectionTitle id="reg-confirm-title" step={3} title="Confirm and submit" />
         <div className="mt-6 grid gap-5">
           <Field
             label="UPI reference number (UTR)"
             htmlFor="reg-payment_utr"
             required
             error={errors.payment_utr}
-            hint="The 12-digit UPI Ref No. shown in your UPI app after paying"
+            hint="The 12-digit UPI Ref No. in your UPI app, after paying"
           >
             <Input
               {...aria("payment_utr")}
@@ -223,8 +227,8 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           </Field>
           <UploadBox
             id="reg-payment_proof"
-            title="Payment screenshot"
-            hint="Optional"
+            title="Payment screenshot (optional)"
+            hint="Helps the committee confirm your payment faster"
             kind="payment_proof"
             token={token}
             value={proof}
@@ -233,28 +237,27 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             compact
           />
         </div>
-      </section>
-
-      <section className="space-y-6 border-t border-line pt-8">
-        <div>
-          <Checkbox
-            id="reg-consent"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            aria-invalid={Boolean(errors.consent) || undefined}
-            label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
-            description={
-              <>
-                Read the <Link className="text-gold-light underline underline-offset-2" href="/rules" target="_blank">tournament rules</Link>.
-              </>
-            }
-          />
-          {errors.consent && <p role="alert" className="ml-7.5 mt-1 text-sm text-danger">{errors.consent}</p>}
+        <div className="mt-8 space-y-6 border-t border-line pt-8">
+          <div>
+            <Checkbox
+              id="reg-consent"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              aria-invalid={Boolean(errors.consent) || undefined}
+              label="My details are correct and I agree to follow the KPL rules and the organising committee's decisions."
+              description={
+                <>
+                  Read the <Link className="text-gold-light underline underline-offset-2" href="/rules" target="_blank">tournament rules</Link>.
+                </>
+              }
+            />
+            {errors.consent && <p role="alert" className="ml-7.5 mt-1 text-sm text-danger">{errors.consent}</p>}
+          </div>
+          <Button type="submit" size="lg" variant="ember" loading={submitting} disabled={!payable} className="w-full sm:w-auto">
+            Submit registration
+          </Button>
+          {!payable && <p className="text-sm text-steel">You can submit once the payment QR code is added above.</p>}
         </div>
-        <Button type="submit" size="lg" variant="ember" loading={submitting} disabled={!payable} className="w-full sm:w-auto">
-          Submit registration
-        </Button>
-        {!payable && <p className="text-sm text-steel">You can submit once the payment QR code is added above.</p>}
       </section>
     </form>
   );
@@ -367,71 +370,68 @@ function PaymentPanel({ setup }: { setup: RegistrationSetup }) {
   }
 
   return (
-    <div className="mt-6 grid gap-6 rounded-2xl border border-line bg-night/60 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
-      <div className="space-y-4">
-        <div className="rounded-xl border border-gold/30 bg-gold/5 p-4">
-          <p className="font-display text-3xl font-extrabold text-gold-light tabular">₹{fee}</p>
-          <p className="mt-1 text-paper">Player registration fee</p>
-          <p className="mt-0.5 text-sm text-mist">Includes your KPL jersey and player food coupon.</p>
+    <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-night/60">
+      <div className="flex items-center justify-between gap-4 border-b border-line bg-gold/5 px-5 py-4 sm:px-6">
+        <div>
+          <p className="font-semibold text-paper">Registration fee</p>
+          <p className="mt-0.5 text-sm text-mist">Includes your KPL jersey and player food coupon</p>
         </div>
-        {!ready && <p className="text-sm text-mist">The payment QR code is coming soon. You can fill in your details now and submit once it appears.</p>}
-        {payLink && (
-          <div className="space-y-2 sm:hidden">
-            <a href={payLink} onClick={openedApp} className={buttonClass("gold", "lg", "w-full")}>
-              <Smartphone className="size-4" aria-hidden /> Pay ₹{fee} with a UPI app
-            </a>
-            {noApp && (
-              <p role="status" className="text-sm text-mist">
-                No UPI app opened? Open this page in Chrome or Safari and try again, or use Save QR code below.
-              </p>
-            )}
-          </div>
-        )}
-        {ready && (
-          <p className="text-sm text-mist">
-            Scan the QR code with any UPI app and pay <span className="text-paper">₹{fee}</span>. Paying on this phone? Tap <span className="text-paper">Save QR code</span> and
-            choose it from the gallery in your UPI app&rsquo;s scanner.
-          </p>
-        )}
-        {upiId && (
-          <dl className="grid gap-1 text-sm">
-            <dt className="text-steel">UPI ID</dt>
-            <dd className="flex flex-wrap items-center gap-2">
-              <span className="select-all break-all font-semibold text-paper">{upiId}</span>
-              <Button type="button" size="sm" variant="subtle" onClick={copy}>
-                <Copy className="size-3.5" aria-hidden /> Copy UPI ID
-              </Button>
-            </dd>
-            <dt className="mt-2 text-steel">Name shown in your app</dt>
-            <dd className="text-paper">{setup.payeeName}</dd>
-          </dl>
-        )}
+        <p className="font-display text-4xl font-extrabold text-gold-light tabular">₹{fee}</p>
       </div>
-      <figure className="mx-auto w-52 shrink-0 sm:w-48">
-        {ready ? (
-          <div className="aspect-square overflow-hidden rounded-xl bg-white p-1.5">
+
+      {ready ? (
+        <div className="grid gap-6 p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6">
+          <div className="mx-auto aspect-square w-56 overflow-hidden rounded-xl bg-white p-1.5 sm:w-48">
             {qr ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qr} alt={`UPI QR code to pay the ₹${fee} registration fee`} className="size-full object-contain" />
+              <img src={qr} alt="UPI QR code for the registration fee" className="size-full object-contain" />
             ) : (
               <div className="grid size-full place-items-center"><Loader2 className="size-6 animate-spin text-night" aria-hidden /></div>
             )}
           </div>
-        ) : (
-          <div className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-line p-4 text-center">
-            <span>
-              <QrCode className="mx-auto size-8 text-steel" aria-hidden />
-              <span className="mt-2 block text-xs text-steel">QR code coming soon</span>
-            </span>
+
+          <div className="space-y-4">
+            <p className="text-paper">
+              <span className="hidden sm:inline">Scan the QR code with any UPI app.</span>
+              <span className="sm:hidden">Paying on this phone? Save the QR code, then choose it from the gallery in your UPI app&rsquo;s scanner.</span>
+            </p>
+            {payLink && (
+              <div className="space-y-2 sm:hidden">
+                <a href={payLink} onClick={openedApp} className={buttonClass("gold", "lg", "w-full")}>
+                  <Smartphone className="size-4" aria-hidden /> Open UPI app
+                </a>
+                {noApp && (
+                  <p role="status" className="text-sm text-mist">
+                    No UPI app opened? Open this page in Chrome or Safari, or save the QR code instead.
+                  </p>
+                )}
+              </div>
+            )}
+            {qr && (
+              <Button type="button" variant="outline" className="w-full sm:w-auto" loading={saving} onClick={saveQr}>
+                <ImageDown className="size-4" aria-hidden /> Save QR code
+              </Button>
+            )}
+            {upiId && (
+              <div className="border-t border-line pt-4">
+                <p className="text-sm text-steel">Or pay to UPI ID</p>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span className="min-w-0 flex-1 select-all break-all rounded-lg border border-line bg-ink/60 px-3 py-2 font-semibold text-paper">{upiId}</span>
+                  <Button type="button" size="sm" variant="subtle" onClick={copy} aria-label="Copy UPI ID">
+                    <Copy className="size-4" aria-hidden /> Copy
+                  </Button>
+                </div>
+                <p className="mt-1.5 text-xs text-steel">Your app will show the name {setup.payeeName}</p>
+              </div>
+            )}
           </div>
-        )}
-        <figcaption className="mt-2 text-center text-xs text-steel">{ready ? "Scan with any UPI app" : "Payment QR code"}</figcaption>
-        {qr && (
-          <Button type="button" variant="outline" size="sm" className="mt-3 w-full" loading={saving} onClick={saveQr}>
-            <ImageDown className="size-4" aria-hidden /> Save QR code
-          </Button>
-        )}
-      </figure>
+        </div>
+      ) : (
+        <div className="flex items-center gap-4 p-5 sm:p-6">
+          <QrCode className="size-8 shrink-0 text-steel" aria-hidden />
+          <p className="text-sm text-mist">The payment QR code is coming soon. You can fill in your details now and submit once it appears.</p>
+        </div>
+      )}
     </div>
   );
 }
