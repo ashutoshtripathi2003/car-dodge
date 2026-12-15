@@ -16,6 +16,7 @@ const SUMMARY: Column<Row>[] = [
   { header: "Player ID", value: (r) => r.registration_id as string, width: 13 },
   { header: "Player Name", value: (r) => r.full_name as string, width: 26 },
   { header: "Flat", value: (r) => r.flat_number as string, width: 9 },
+  { header: "Mobile", value: (r) => r.mobile as string, width: 13 },
   { header: "Name on Jersey", value: (r) => r.jersey_name as string, width: 17 },
   { header: "T-shirt Size", value: (r) => r.tshirt_size as string, width: 11 },
   { header: "Role", value: (r) => (r.playing_role ? label(r.playing_role as string) : ""), width: 14 },
@@ -26,12 +27,12 @@ const SUMMARY: Column<Row>[] = [
 ];
 
 const FULL: Column<Row>[] = [
-  ...SUMMARY.slice(0, 7),
+  ...SUMMARY.slice(0, 8),
   { header: "Amount", value: (r) => r.payment_amount as number, width: 9, money: true },
-  SUMMARY[7],
+  SUMMARY[8],
   { header: "Payment Checked On", value: (r) => (r.payment_verified_at ? String(r.payment_verified_at).slice(0, 10) : ""), width: 14 },
   { header: "Payment Note", value: (r) => r.payment_note as string, width: 30 },
-  ...SUMMARY.slice(8),
+  ...SUMMARY.slice(9),
   { header: "Status Note", value: (r) => r.status_reason as string, width: 30 },
   { header: "Auction Eligible", value: (r) => (r.auction_eligible ? "Yes" : "No"), width: 10 },
   { header: "Category", value: (r) => r.category_name as string, width: 12 },

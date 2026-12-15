@@ -36,7 +36,7 @@ interface Uploaded {
 type Errors = Record<string, string | undefined>;
 
 const DRAFT_KEY = "kpl-registration-draft-v2";
-const emptyDetails = { full_name: "", flat_number: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
+const emptyDetails = { full_name: "", flat_number: "", mobile: "", jersey_name: "", tshirt_size: "", payment_utr: "" };
 type Details = typeof emptyDetails;
 
 /**
@@ -102,7 +102,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
 
   function showErrors(errs: Errors) {
     setErrors(errs);
-    const order = ["full_name", "flat_number", "jersey_name", "tshirt_size", "photo", "payment_utr", "payment_proof", "consent"];
+    const order = ["full_name", "flat_number", "mobile", "jersey_name", "tshirt_size", "photo", "payment_utr", "payment_proof", "consent"];
     const first = order.find((k) => errs[k]);
     if (first) requestAnimationFrame(() => {
       const el = document.getElementById(`reg-${first}`);
@@ -152,6 +152,18 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
           </Field>
           <Field label="Flat number" htmlFor="reg-flat_number" required error={errors.flat_number} hint="For example B-1203">
             <Input {...aria("flat_number")} autoComplete="off" autoCapitalize="characters" value={d.flat_number} onChange={set("flat_number")} />
+          </Field>
+          <Field label="Mobile number" htmlFor="reg-mobile" required error={errors.mobile} hint="Only the committee sees this">
+            <Input
+              {...aria("mobile")}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              maxLength={16}
+              placeholder="10 digits"
+              value={d.mobile}
+              onChange={(e) => setD((s) => ({ ...s, mobile: e.target.value.replace(/[^\d +-]/g, "") }))}
+            />
           </Field>
           <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters">
             <Input
