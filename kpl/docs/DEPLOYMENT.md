@@ -165,6 +165,18 @@ It prints a temporary password once. Either way, sign in at `/admin/login` and t
    Each person gets a one-time temporary password to pass on in person.
 4. In **Settings → Registration and tournament rules**, upload the payment QR code from the committee's bank or UPI business app, check the fee and the number of teams, and choose **Save rules**. The UPI ID inside the QR code is read and filled in for you (it powers the one-tap pay button on phones); a QR code that is not a UPI payment code is refused. Until a QR code or UPI ID is saved, players see "QR code coming soon" and cannot submit.
 
+## Daily check-in (keeps Supabase awake)
+
+A free Supabase project pauses after about a week without visitors. A GitHub job, **Daily check-in** (`.github/workflows/keep-alive.yml`), opens `/api/public/health` on the site every morning at 08:47 India time. That reads one row from Supabase, which keeps the project awake, and checks that the website and Cloudflare R2 answer. The page shows only "ok" or "failed", never any keys.
+
+Set it up once:
+
+1. GitHub repository → **Settings → Secrets and variables → Actions → Variables** tab → **New repository variable**.
+2. Name `KPL_SITE_URLS`, value the site address, for example `https://kpl2027.vercel.app`. To check the standby as well, put both addresses separated by a space.
+3. **Actions → Daily check-in → Run workflow** to try it now. A green tick means all is well.
+
+If a check fails, the job turns red and GitHub emails the repository owner. Open the site address followed by `/api/public/health` to see which part failed. GitHub turns off scheduled jobs in a repository with no changes for 60 days; if that happens, **Actions** shows a button to turn it back on.
+
 ## Registration payments
 
 Players pay the fee by UPI and type the 12-digit UPI reference number (UTR) from their payment app. A screenshot is optional. KPL is a friendly tournament, so there is no approval step: every player is registered and auction-ready the moment they submit the form. The payment shows "Payment to check" until an administrator confirms the money arrived; that check is a record for the committee and never holds a player back. Each UPI reference can be used once.

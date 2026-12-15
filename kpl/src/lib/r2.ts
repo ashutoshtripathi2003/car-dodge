@@ -1,5 +1,5 @@
 import "server-only";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { R2_PUBLIC_URL } from "@/lib/env";
 
@@ -130,4 +130,10 @@ export async function readR2(target: FileTarget, key: string, maxBytes = 60 * 10
 export async function deleteR2(target: FileTarget, key: string) {
   const c = must();
   await client(c).send(new DeleteObjectCommand(locate(c, target, key)));
+}
+
+/** Check that both buckets answer with the configured keys. Throws if not. */
+export async function pingR2() {
+  const c = must();
+  await Promise.all([c.privateBucket, c.publicBucket].map((Bucket) => client(c).send(new HeadBucketCommand({ Bucket }))));
 }
