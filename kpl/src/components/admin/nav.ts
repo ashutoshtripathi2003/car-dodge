@@ -34,7 +34,7 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     title: "Website",
     items: [
-      { href: "/admin/pages", label: "Rules and dates", icon: "file", any: ["manage_content"] },
+      { href: "/admin/pages", label: "Rules", icon: "file", any: ["manage_content"] },
       { href: "/admin/gallery", label: "Gallery", icon: "image", any: ["manage_content"] },
       { href: "/admin/sponsors", label: "Sponsors", icon: "star", any: ["manage_content"] },
     ],
