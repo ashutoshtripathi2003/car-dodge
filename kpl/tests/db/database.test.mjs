@@ -66,13 +66,9 @@ async function makeAdmin(role) {
   return id;
 }
 
+// Everyone who registers is auction-ready; there is no approval step.
 async function approvedEligiblePlayer(extra = {}) {
   const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload(extra)]));
-  await asRegistration(async (c) => {
-    await rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]);
-    await rpc(c, 'set_players_status', [[r.player_id], 'approved', null]);
-    await rpc(c, 'set_players_eligibility', [[r.player_id], true]);
-  });
   return r.player_id;
 }
 
@@ -203,7 +199,7 @@ describe('registration', () => {
     const p = playerPayload();
     const r = await asService((c) => rpc(c, 'submit_registration', [p]));
     const ok = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id.toLowerCase(), p.flat_number.toUpperCase()]));
-    assert.equal(ok.status, 'submitted');
+    assert.equal(ok.status, 'approved');
     assert.equal(ok.payment_status, 'pending');
     assert.equal(ok.full_name, p.full_name);
     assert.equal(ok.flat_number, undefined, 'flat number is never echoed');
@@ -219,16 +215,27 @@ describe('registration', () => {
 });
 
 describe('payments', () => {
-  test('a player cannot be approved until the payment is verified', async () => {
+  test('a new registration is auction-ready at once, whatever its payment shows', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
-    await expectError(asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null])), /payment/);
-    await expectError(asRegistration((c) => c.query(`update public.players set status = 'approved' where id = $1`, [r.player_id])), /verify this player's payment/);
+    const before = await asSuper((c) => c.query('select status, auction_eligible, payment_status from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.deepEqual(before, { status: 'approved', auction_eligible: true, payment_status: 'pending' });
+    // Trying to un-approve a player changes nothing.
+    await asRegistration((c) => c.query(`update public.players set status = 'rejected', auction_eligible = false where id = $1`, [r.player_id]));
+    const still = await asSuper((c) => c.query('select status, auction_eligible from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.deepEqual(still, { status: 'approved', auction_eligible: true });
     await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
-    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
-    const row = await asSuper((c) => c.query('select status, payment_verified_by, payment_verified_at from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
-    assert.equal(row.status, 'approved');
+    const row = await asSuper((c) => c.query('select payment_verified_by, payment_verified_at from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
     assert.equal(row.payment_verified_by, ids.registrationAdmin);
     assert.ok(row.payment_verified_at);
+  });
+  test('archiving takes a player out of the auction; restoring puts them back', async () => {
+    const pid = await approvedEligiblePlayer();
+    await asRegistration((c) => c.query('update public.players set is_archived = true where id = $1', [pid]));
+    const a = await asSuper((c) => c.query('select auction_eligible from public.players where id = $1', [pid]).then((x) => x.rows[0]));
+    assert.equal(a.auction_eligible, false);
+    await asRegistration((c) => c.query('update public.players set is_archived = false where id = $1', [pid]));
+    const b = await asSuper((c) => c.query('select auction_eligible from public.players where id = $1', [pid]).then((x) => x.rows[0]));
+    assert.equal(b.auction_eligible, true);
   });
   test('only reviewers can change payment status; content and auction admins cannot', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
@@ -236,10 +243,10 @@ describe('payments', () => {
     await expectError(asAuction((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null])), /KPL_FORBIDDEN/);
     await expectError(asAnon((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null])), /permission denied/);
   });
-  test('a payment marked not found needs a reason, which the player sees', async () => {
+  test('a payment issue needs a note saying what is wrong', async () => {
     const p = playerPayload();
     const r = await asService((c) => rpc(c, 'submit_registration', [p]));
-    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'rejected', null])), /reason|note/i);
+    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'rejected', null])), /issue|reason|note/i);
     await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'pending', null])), /KPL_/);
     await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'rejected', 'Reference not in the bank statement']));
     const st = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id, p.flat_number]));
@@ -248,14 +255,15 @@ describe('payments', () => {
     const audit = await asSuper((c) => c.query(`select count(*)::int n from public.audit_logs where action = 'players.payment_rejected' and entity_id like $1`, [`%${r.player_id}%`]));
     assert.equal(audit.rows[0].n, 1);
   });
-  test("an approved player's payment cannot be marked not found", async () => {
+  test('a payment issue is only a note: the player stays auction-ready', async () => {
     const pid = await approvedEligiblePlayer();
-    await expectError(asRegistration((c) => rpc(c, 'set_payment_status', [[pid], 'rejected', 'Oops'])), /KPL_/);
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[pid], 'rejected', 'Paid 300, 50 short']));
+    const row = await asSuper((c) => c.query('select payment_status, auction_eligible from public.players where id = $1', [pid]).then((x) => x.rows[0]));
+    assert.deepEqual(row, { payment_status: 'rejected', auction_eligible: true });
   });
-  test('players paid offline can be approved without a UPI reference', async () => {
+  test('a payment can be marked as paid offline', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
     await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'offline', 'Paid cash to the treasurer']));
-    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
   });
   test('the database refuses more active teams than the league allows', async () => {
     const active = await asSuper((c) => c.query('select count(*)::int n from public.teams where is_active').then((x) => x.rows[0].n));
@@ -280,18 +288,9 @@ describe('role-based access', () => {
     const m = await asRegistration((c) => c.query('select count(*)::int as n from public.players').then((r) => r.rows[0].n));
     assert.ok(m > 0);
   });
-  test('only reviewers can approve, and only approved players can become eligible', async () => {
+  test('auction admins cannot change player records', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
-    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
     await expectError(asAuction((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null])), /KPL_FORBIDDEN/);
-    await expectError(asRegistration((c) => rpc(c, 'set_players_eligibility', [[r.player_id], true])), /only approved/);
-    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'approved', null]));
-    await asRegistration((c) => rpc(c, 'set_players_eligibility', [[r.player_id], true]));
-    await asRegistration((c) => rpc(c, 'set_players_status', [[r.player_id], 'rejected', 'Test']));
-    const p = await asSuper((c) => c.query('select auction_eligible from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
-    assert.equal(p.auction_eligible, false, 'rejection removes eligibility');
-    const hist = await asSuper((c) => c.query('select count(*)::int n from public.player_status_history where player_id = $1', [r.player_id]));
-    assert.equal(hist.rows[0].n, 3);
   });
   test('registration admins cannot run the auction or manage teams', async () => {
     await expectError(asRegistration((c) => rpc(c, 'auction_start', [uid()])), /KPL_FORBIDDEN/);
@@ -349,9 +348,9 @@ describe('auction engine', () => {
 
   const state = () => asAuction((c) => rpc(c, 'get_auction_state', [ctx.auction]));
 
-  test('players must be approved and eligible to join the pool', async () => {
+  test('archived players cannot join the pool', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
-    await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'verified', null]));
+    await asRegistration((c) => c.query('update public.players set is_archived = true where id = $1', [r.player_id]));
     await expectError(asAuction((c) => rpc(c, 'auction_add_to_pool', [ctx.auction, [r.player_id], null, null])), /approved, auction-eligible/);
   });
 
@@ -587,9 +586,9 @@ describe('import', () => {
     assert.match(JSON.stringify(out.errors), new RegExp(reg.registration_id));
     const one = await asSuper((c) => c.query(`select status, auction_eligible, source, payment_status, flat_number from public.players where registration_id = 'KPL27-0500'`).then((r) => r.rows[0]));
     assert.deepEqual(one, { status: 'approved', auction_eligible: true, source: 'import', payment_status: 'offline', flat_number: 'C-101' });
-    // A row with a UPI reference waits for payment verification instead of being approved.
+    // A row with a UPI reference waits for a payment check, but is auction-ready all the same.
     const two = await asSuper((c) => c.query(`select status, auction_eligible, payment_status from public.players where full_name = 'Imported Two'`).then((r) => r.rows[0]));
-    assert.deepEqual(two, { status: 'submitted', auction_eligible: false, payment_status: 'pending' });
+    assert.deepEqual(two, { status: 'approved', auction_eligible: true, payment_status: 'pending' });
   });
 });
 
@@ -601,7 +600,7 @@ describe('admin views and pool tools', () => {
     const pid = await approvedEligiblePlayer();
     const row = await asRegistration((c) => c.query('select auction_status, payment_status, flat_number from public.admin_players where id = $1', [pid]).then((r) => r.rows[0]));
     assert.equal(row.auction_status, 'eligible');
-    assert.equal(row.payment_status, 'verified');
+    assert.equal(row.payment_status, 'pending');
     assert.ok(row.flat_number);
   });
 

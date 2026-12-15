@@ -19,6 +19,9 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
   );
 }
 
+/** Payment status colours: waiting, received, paid offline, issue. */
+export const PAYMENT_TONE: Record<string, Tone> = { pending: "ember", verified: "success", offline: "success", rejected: "danger" };
+
 export const STATUS_TONE: Record<string, Tone> = {
   submitted: "info",
   under_review: "gold",

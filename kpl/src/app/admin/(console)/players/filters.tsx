@@ -5,12 +5,12 @@ import { useEffect, useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { label, PAYMENT_STATUSES, PLAYING_ROLES, REGISTRATION_STATUSES, TSHIRT_SIZES } from "@/lib/labels";
+import { label, PAYMENT_STATUSES, PLAYING_ROLES, TSHIRT_SIZES } from "@/lib/labels";
 
 type F = Record<string, string | number | undefined>;
 
 const AUCTION = [
-  ["eligible", "Eligible, not in pool"], ["not_in_pool", "Not eligible"], ["queued", "In pool, waiting"],
+  ["eligible", "Not in a pool yet"], ["queued", "In pool, waiting"],
   ["sold", "Sold"], ["unsold", "Unsold"], ["withdrawn", "Withdrawn"],
 ] as const;
 
@@ -35,7 +35,7 @@ export function PlayerFiltersBar({ filters }: { filters: F }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const active = ["q", "status", "payment", "size", "role", "auction", "archived", "source"].some((k) => filters[k]);
+  const active = ["q", "payment", "size", "role", "auction", "archived", "source"].some((k) => filters[k]);
   return (
     <div className="flex flex-wrap items-end gap-2" aria-busy={pending}>
       <div className="relative min-w-64 flex-1">
@@ -43,8 +43,6 @@ export function PlayerFiltersBar({ filters }: { filters: F }) {
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-steel" aria-hidden />
         <Input id="pf-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, flat, jersey name or UPI reference" className="pl-9" />
       </div>
-      <FilterSelect id="pf-status" label="Status" value={filters.status} onChange={(v) => apply({ status: v })}
-        options={REGISTRATION_STATUSES.map((s) => [s, label(s)])} />
       <FilterSelect id="pf-payment" label="Payment" value={filters.payment} onChange={(v) => apply({ payment: v })}
         options={PAYMENT_STATUSES.map((s) => [s, label(s)])} />
       <FilterSelect id="pf-size" label="T-shirt size" value={filters.size} onChange={(v) => apply({ size: v })}

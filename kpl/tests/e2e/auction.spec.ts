@@ -23,12 +23,11 @@ test("run an auction from pool to sale, with the big screen and reports", async 
     teamUrls.push(page.url());
   }
 
-  // Three approved, auction-eligible players from a spreadsheet (paid offline, so no payment check is needed).
+  // Three auction-ready players from a spreadsheet (paid offline, so no payment check is needed).
   const csv = ["Name,Flat,Jersey Name,Size,Role", ...["Opener", "Spinner", "Keeper"].map((r, i) => `Auto ${r} ${letters},E-${tag}${i},${r.toUpperCase()},${["M", "L", "XL"][i]},${["Batsman", "Bowler", "Wicketkeeper"][i]}`)].join("\n");
   await page.goto("/admin/players/import");
   await page.locator("input[type=file]").setInputFiles({ name: "players.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByText("Match columns")).toBeVisible();
-  await page.check("#imp-eligible");
   await page.getByRole("button", { name: /^Import 3 row/ }).click();
   await expect(page.getByText("Import finished")).toBeVisible();
 
@@ -136,7 +135,6 @@ test("category draw: chits, the garage and the last player at the average price"
   await page.goto("/admin/players/import");
   await page.locator("input[type=file]").setInputFiles({ name: "players.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByText("Match columns")).toBeVisible();
-  await page.check("#imp-eligible");
   await page.getByRole("button", { name: /^Import 2 row/ }).click();
   await expect(page.getByText("Import finished")).toBeVisible();
 

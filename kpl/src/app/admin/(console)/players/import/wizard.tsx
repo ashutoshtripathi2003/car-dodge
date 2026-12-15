@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ImportWizard, type ImportField, type RowCheck } from "@/components/admin/import-wizard";
-import { Checkbox, Field, Select } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/field";
 import { buttonClass } from "@/components/ui/button";
 import { normFlat, normJersey, normRole, normSize, normUtr } from "@/lib/import-normalize";
-import { label, REGISTRATION_STATUSES } from "@/lib/labels";
 import { importPlayers, type ImportResult, type ImportRow } from "./actions";
 
 const FIELDS: ImportField[] = [
@@ -49,8 +48,6 @@ function check(raw: Record<string, string>): RowCheck<ImportRow> {
 
 export function PlayerImport() {
   const router = useRouter();
-  const [status, setStatus] = useState("approved");
-  const [eligible, setEligible] = useState(false);
   const [update, setUpdate] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
 
@@ -78,18 +75,12 @@ export function PlayerImport() {
       describe={(v) => <><span className="font-medium">{v.full_name}</span> <span className="text-steel">Flat {v.flat_number}{v.tshirt_size ? `, ${v.tshirt_size}` : ""}{v.payment_utr ? `, UTR ${v.payment_utr}` : ", paid offline"}</span></>}
       options={
         <section className="flex flex-wrap items-end gap-6 rounded-xl border border-line bg-night/40 p-4">
-          <Field label="Status for new players" htmlFor="imp-status" className="w-52">
-            <Select id="imp-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {REGISTRATION_STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
-            </Select>
-          </Field>
-          <Checkbox id="imp-eligible" checked={eligible && status === "approved"} disabled={status !== "approved"} onChange={(e) => setEligible(e.target.checked)} label="Mark imported players auction-eligible" />
           <Checkbox id="imp-update" checked={update} onChange={(e) => setUpdate(e.target.checked)} label="Update players who are already registered" description="Otherwise matches are skipped" />
-          <p className="basis-full text-xs text-steel">Rows without a UPI reference are recorded as paid offline. Rows with one wait on the payments page until you verify them.</p>
+          <p className="basis-full text-xs text-steel">Imported players are registered and auction-ready straight away. Rows without a UPI reference are recorded as paid offline; rows with one wait on the payments page for a check.</p>
         </section>
       }
       onImport={async (fileName, rows) => {
-        const res = await importPlayers({ fileName, rows, status, markEligible: eligible, updateExisting: update });
+        const res = await importPlayers({ fileName, rows, updateExisting: update });
         if (!res.ok) return void toast.error(res.error);
         setResult(res.data!);
         toast.success("Import complete.");

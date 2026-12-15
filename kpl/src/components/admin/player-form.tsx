@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
-import { PAYMENT_STATUSES, PLAYING_ROLES, REGISTRATION_STATUSES, TSHIRT_SIZES, label } from "@/lib/labels";
+import { PAYMENT_STATUSES, PLAYING_ROLES, TSHIRT_SIZES, label } from "@/lib/labels";
 import type { ActionResult } from "@/lib/errors";
 
 export interface PlayerFormValues {
@@ -76,12 +76,9 @@ export function PlayerForm({
         </Field>
       </div>
       {showStatus && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Payment" htmlFor="pl-payment_status" error={err("payment_status")} hint="Paid offline means cash or another payment the committee has already received.">
             <Select {...f("payment_status")}>{PAYMENT_STATUSES.filter((p) => p !== "rejected").map((p) => <option key={p} value={p}>{label(p)}</option>)}</Select>
-          </Field>
-          <Field label="Registration status" htmlFor="pl-status" error={err("status")}>
-            <Select {...f("status")}>{REGISTRATION_STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</Select>
           </Field>
         </div>
       )}

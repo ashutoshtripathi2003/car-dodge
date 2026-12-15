@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { adminAction, must } from "@/lib/admin-action";
-import { REGISTRATION_STATUSES, PLAYING_ROLES, TSHIRT_SIZES } from "@/lib/labels";
+import { PLAYING_ROLES, TSHIRT_SIZES } from "@/lib/labels";
 
 const row = z.object({
   registration_id: z.string().regex(/^[A-Z0-9]{2,10}-\d{3,6}$/).nullable(),
@@ -19,20 +19,18 @@ export interface ImportResult {
   total: number; created: number; updated: number; skipped: number; errors: { row: number; error: string }[];
 }
 
-export async function importPlayers(input: { fileName: string; rows: ImportRow[]; status: string; markEligible: boolean; updateExisting: boolean }) {
+export async function importPlayers(input: { fileName: string; rows: ImportRow[]; updateExisting: boolean }) {
   return adminAction("review_players", async ({ supabase }) => {
     const p = z.object({
       fileName: z.string().min(1).max(200),
       rows: z.array(row).min(1).max(2000),
-      status: z.enum(REGISTRATION_STATUSES),
-      markEligible: z.boolean(),
       updateExisting: z.boolean(),
     }).parse(input);
     const res = must(await supabase.rpc("import_players", {
       p_file_name: p.fileName,
       p_rows: p.rows,
-      p_status: p.status,
-      p_mark_eligible: p.markEligible && p.status === "approved",
+      p_status: "approved",
+      p_mark_eligible: true,
       p_update_existing: p.updateExisting,
     })) as ImportResult;
     return res;

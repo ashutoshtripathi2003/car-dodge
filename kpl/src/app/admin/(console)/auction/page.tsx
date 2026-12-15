@@ -34,7 +34,7 @@ export default async function AuctionsPage() {
       <PageHeader title="Auctions" description="Build the player pool, then run the auction from the control room." actions={manage && <AuctionButton />} />
       <div className="space-y-6">
         {!auctions?.length ? (
-          <Panel><EmptyState icon={<Gavel className="size-6" />} title="No auctions yet" action={manage && <AuctionButton />}>Create the auction, add categories, then fill the pool with approved, auction-eligible players.</EmptyState></Panel>
+          <Panel><EmptyState icon={<Gavel className="size-6" />} title="No auctions yet" action={manage && <AuctionButton />}>Create the auction, add categories, then fill the pool with registered players.</EmptyState></Panel>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {auctions.map((a) => {

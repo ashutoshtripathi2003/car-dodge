@@ -60,7 +60,7 @@ export const LABELS: Record<string, string> = {
   submitted: "Submitted",
   under_review: "Under review",
   approved: "Approved",
-  rejected: "Rejected",
+  rejected: "Payment issue",
   incomplete: "Incomplete",
   queued: "Queued",
   live: "Live",

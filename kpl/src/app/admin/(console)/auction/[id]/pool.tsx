@@ -96,7 +96,7 @@ export function PoolManager({ auctionId, lots, categories, symbol, defaultPrice,
       <Panel>
         {!lots.length ? (
           <EmptyState title="The pool is empty" action={canEdit && <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden /> Add players</Button>}>
-            Add approved, auction-eligible players, or import a spreadsheet of player names or registration IDs.
+            Add registered players, or import a spreadsheet of player names or registration IDs.
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
@@ -155,7 +155,7 @@ export function PoolManager({ auctionId, lots, categories, symbol, defaultPrice,
       {editing && <EditLots ids={[...sel]} categories={categories} onClose={() => setEditing(false)} onDone={() => { setEditing(false); setSel(new Set()); }} />}
       <ConfirmDialog open={confirm === "remove"} onClose={() => setConfirm(null)} tone="danger" busy={busy} confirmLabel="Remove from pool"
         title={`Remove ${selected.filter((l) => l.status === "queued" && !l.bid_count).length} players from the pool?`}
-        description="They stay approved and can be added again later. Players already auctioned are skipped."
+        description="They stay registered and can be added again later. Players already auctioned are skipped."
         onConfirm={() => run(() => removeFromPool(selected.filter((l) => l.status === "queued" && !l.bid_count).map((l) => l.id)), () => { setConfirm(null); setSel(new Set()); })} />
       <ShuffleDialog open={confirm === "shuffle"} categories={categories} busy={busy} onClose={() => setConfirm(null)}
         onConfirm={(c) => run(() => shufflePool(auctionId, c), () => setConfirm(null))} />
@@ -231,7 +231,7 @@ function AddPlayers({ auctionId, categories, symbol, defaultPrice, onClose }: { 
   const effective = price !== "" ? Number(price) : cat?.base_price ?? defaultPrice;
   const all = (found ?? []).length > 0 && (found ?? []).every((c) => pick.has(c.id));
   return (
-    <Dialog open onClose={onClose} size="xl" title="Add players to the pool" description="Only approved, auction-eligible players who are not in a squad or already in this pool are listed."
+    <Dialog open onClose={onClose} size="xl" title="Add players to the pool" description="Registered players who are not archived, not in a squad or already in this pool are listed."
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!pick.size} onClick={() => start(async () => {
         const r = await addToPool(auctionId, { playerIds: [...pick], categoryId: category, basePrice: price });
         if (r.ok) { toast.success(r.message); onClose(); router.refresh(); } else toast.error(r.error);

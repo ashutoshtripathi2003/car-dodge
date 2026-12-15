@@ -56,7 +56,7 @@ export function PoolImport({ auctionId, categories, canRegister }: { auctionId: 
           <h2 className="font-display text-2xl">Import finished</h2>
           <ul className="mt-2 space-y-1 text-mist">
             <li>{result.added} player{result.added === 1 ? "" : "s"} added to the pool.</li>
-            {result.registered > 0 && <li>{result.registered} new player{result.registered === 1 ? "" : "s"} registered as approved and auction-eligible.</li>}
+            {result.registered > 0 && <li>{result.registered} new player{result.registered === 1 ? "" : "s"} registered, auction-ready.</li>}
             {result.categoriesCreated.length > 0 && <li>Categories created: {result.categoriesCreated.join(", ")}. Check their base prices on the Auctions page.</li>}
           </ul>
           {result.problems.length > 0 && (
@@ -93,7 +93,7 @@ export function PoolImport({ auctionId, categories, canRegister }: { auctionId: 
             label="Create categories that do not exist yet" description="Uses the base price in the file, one player per team in a draw" />
           <Checkbox id="pool-register" checked={registerMissing && canRegister} disabled={!canRegister} onChange={(e) => setRegisterMissing(e.target.checked)}
             label="Register players who are not found by name"
-            description={canRegister ? "They are added as approved and auction-eligible, paid offline" : "Needs the player review permission"} />
+            description={canRegister ? "They are registered, auction-ready, as paid offline" : "Needs the player review permission"} />
           <p className="basis-full text-xs text-steel">Players are found by registration ID, or else by name. A blank category or base price takes the value from the row above, as merged cells do.</p>
         </section>
       }

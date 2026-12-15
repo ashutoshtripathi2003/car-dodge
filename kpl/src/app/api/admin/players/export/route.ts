@@ -43,7 +43,7 @@ const FULL: Column<Row>[] = [
   { header: "Archived", value: (r) => (r.is_archived ? "Yes" : "No"), width: 9 },
 ];
 
-/** For the kit supplier: one line per approved player. */
+/** For the kit supplier: one line per active player. */
 const JERSEY: Column<Row>[] = [
   { header: "Player ID", value: (r) => r.registration_id as string, width: 13 },
   { header: "Player Name", value: (r) => r.full_name as string, width: 26 },
