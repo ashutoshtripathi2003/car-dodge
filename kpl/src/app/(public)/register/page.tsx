@@ -22,6 +22,7 @@ export default async function RegisterPage() {
   return (
     <>
       <PageHero
+        eyebrow={open ? "Player registration" : undefined}
         title={
           open ? (
             <>
