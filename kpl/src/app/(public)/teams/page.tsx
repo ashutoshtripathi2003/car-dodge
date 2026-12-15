@@ -4,21 +4,21 @@ import { Shield } from "lucide-react";
 import { PageHero } from "@/components/public/section";
 import { TeamCrest } from "@/components/public/team-crest";
 import { EmptyState } from "@/components/ui/misc";
-import { getAuctionSettingsPublic, getPage, getTeams } from "@/lib/public-data";
+import { getAuctionSettingsPublic, getTeams } from "@/lib/public-data";
 import { formatMoney } from "@/lib/format";
 
 export const revalidate = 60;
 export const metadata: Metadata = { title: "Teams" };
 
 export default async function TeamsPage() {
-  const [teams, page, auction] = await Promise.all([getTeams(), getPage("team_info"), getAuctionSettingsPublic()]);
+  const [teams, auction] = await Promise.all([getTeams(), getAuctionSettingsPublic()]);
   return (
     <>
-      <PageHero title={page?.title ?? "Teams"} intro={page?.body?.split("\n\n")[0] ?? "The franchises of KPL 2027."} />
+      <PageHero title="Teams" intro="The teams playing KPL 2027." />
       <div className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6">
         {teams.length === 0 ? (
-          <EmptyState icon={<Shield />} title="Franchises coming soon">
-            The franchises will be announced ahead of the player auction.
+          <EmptyState icon={<Shield />} title="Teams coming soon">
+            The teams will be announced before the player auction.
           </EmptyState>
         ) : (
           <ul className="grid gap-5 md:grid-cols-2">

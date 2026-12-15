@@ -21,8 +21,8 @@ export const revalidate = 60;
 
 const JOURNEY = [
   { title: "Register", text: "Fill in the short form and pay the fee by UPI. It covers your jersey and player food coupon." },
-  { title: "Auction", text: "Team owners bid live for every player, category by category." },
-  { title: "Match day", text: "Squads take the field for KPL 2027." },
+  { title: "Auction", text: "The team owners pick their players at a live auction, category by category." },
+  { title: "Match day", text: "The teams play for the KPL 2027 trophy." },
 ];
 
 export default async function HomePage() {
@@ -44,7 +44,7 @@ export default async function HomePage() {
   const dates = [
     settings.registration_deadline && { k: "Registration closes", v: formatDate(settings.registration_deadline, { weekday: "short" }) },
     settings.auction_date && { k: "Player auction", v: formatDate(settings.auction_date, { weekday: "short" }) },
-    settings.tournament_starts_at && { k: "First ball", v: formatDate(settings.tournament_starts_at, { weekday: "short" }) },
+    settings.tournament_starts_at && { k: "League starts", v: formatDate(settings.tournament_starts_at, { weekday: "short" }) },
   ].filter(Boolean) as { k: string; v: string }[];
 
   return (
@@ -73,7 +73,7 @@ export default async function HomePage() {
             <div>
               <p className="mb-3 flex items-center gap-2 text-sm text-mist">
                 <CalendarDays className="size-4 text-gold" aria-hidden />
-                First ball {formatDate(settings.tournament_starts_at, { weekday: "long" })} at {settings.venue}
+                League starts {formatDate(settings.tournament_starts_at, { weekday: "long" })} at {settings.venue}
               </p>
               <Countdown target={settings.tournament_starts_at} />
             </div>
@@ -116,11 +116,11 @@ export default async function HomePage() {
         <Section className="relative">
           <div className="grid gap-12 lg:grid-cols-[1fr_1.3fr] lg:items-center">
             <div>
-              <h2 className="font-display text-6xl font-black leading-[0.9] sm:text-7xl">Your road to the auction starts here.</h2>
+              <h2 className="font-display text-6xl font-black leading-[0.9] sm:text-7xl">Play in KPL 2027.</h2>
               <p className="mt-5 max-w-md text-mist">
                 {open
-                  ? `Registration is open${settings.registration_deadline ? ` until ${formatDateTime(settings.registration_deadline)}` : ""}. It takes about five minutes — keep a recent photograph ready.`
-                  : "Registration is closed for this season. See you at the auction."}
+                  ? `Registration is open${settings.registration_deadline ? ` until ${formatDateTime(settings.registration_deadline)}` : ""}. It takes about two minutes. Keep a recent photo ready.`
+                  : "Registrations for this season are closed. See you at the auction."}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/register" className={buttonClass("gold", "lg")}>
@@ -154,9 +154,9 @@ export default async function HomePage() {
               <Gavel className="size-8 text-gold" aria-hidden />
               {live ? <Badge tone="ember"><LiveDot /> Live now</Badge> : <Badge tone="gold">Player auction</Badge>}
             </div>
-            <h2 className="mt-4 font-display text-5xl font-extrabold leading-[0.95] sm:text-6xl">Every franchise. One purse. No second chances.</h2>
+            <h2 className="mt-4 font-display text-5xl font-extrabold leading-[0.95] sm:text-6xl">The KPL 2027 player auction</h2>
             <p className="mt-4 max-w-lg text-mist">
-              Every registered player goes under the hammer in a live auction. Every bid is recorded and no team can spend beyond its purse.
+              The team owners build their squads at a live auction. Every approved player gets a base price, the bidding is shown on the big screen, and every team has the same amount to spend.
             </p>
             <Link href="/auction" className={buttonClass("outline", "lg", "mt-8")}>
               How the auction works
@@ -176,8 +176,8 @@ export default async function HomePage() {
         <div className="border-t border-line bg-[linear-gradient(180deg,#0a1330_0%,#04060c_100%)]">
           <Section>
             <SectionTitle
-              title="The franchises"
-              intro="Meet the teams competing for the KPL 2027 title."
+              title="The teams"
+              intro="The teams playing KPL 2027."
               action={
                 <Link href="/teams" className={buttonClass("outline", "md")}>
                   All teams
@@ -209,7 +209,7 @@ export default async function HomePage() {
       {/* FEATURED PLAYERS */}
       {featured.length > 0 && (
         <Section>
-          <SectionTitle title="Marquee signings" intro="The biggest buys from the KPL 2027 player auction." />
+          <SectionTitle title="Top buys" intro="The highest bids at the KPL 2027 player auction." />
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {featured.map((p) => (
               <li key={p.lot_id} className="flex items-center gap-4 rounded-2xl border border-line bg-night/60 p-4">
