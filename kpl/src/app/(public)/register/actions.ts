@@ -115,6 +115,7 @@ export async function submitRegistration(
       submission_token: token,
       full_name: details.full_name,
       flat_number: details.flat_number,
+      mobile: details.mobile,
       jersey_name: details.jersey_name,
       tshirt_size: details.tshirt_size,
       photo_path: photo!.path,
@@ -125,6 +126,7 @@ export async function submitRegistration(
   if (error) {
     const message = friendlyError(error);
     if (/KPL_DUPLICATE_UTR/.test(error.message)) return { ok: false, error: message, fieldErrors: { payment_utr: [message] } };
+    if (/mobile number/.test(error.message)) return { ok: false, error: message, fieldErrors: { mobile: [message] } };
     if (/KPL_DUPLICATE_PLAYER/.test(error.message)) return { ok: false, error: message, fieldErrors: { flat_number: [message] } };
     return { ok: false, error: message };
   }

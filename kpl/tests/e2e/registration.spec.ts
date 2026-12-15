@@ -24,6 +24,8 @@ test("a player registers with a UPI reference", async ({ page }) => {
 
   await page.fill("#reg-full_name", name);
   await page.fill("#reg-flat_number", myFlat.toLowerCase());
+  // A short mobile number is refused; +91 and spaces are accepted.
+  await page.fill("#reg-mobile", "98765");
   await page.fill("#reg-jersey_name", "rocky");
   await expect(page.locator("#reg-jersey_name")).toHaveValue("ROCKY");
   await page.locator('label:has(input[name="tshirt_size"][value="L"])').click();
@@ -35,10 +37,14 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await page.check("#reg-consent");
   await page.getByRole("button", { name: /Submit registration/ }).click();
   await expect(page.getByText(/12-digit/).first()).toBeVisible();
+  await expect(page.getByText("Enter a 10-digit mobile number")).toBeVisible();
+  await page.fill("#reg-mobile", "+91 98765 43210");
 
   await page.fill("#reg-payment_utr", `${ref.slice(0, 4)} ${ref.slice(4, 8)} ${ref.slice(8)}`);
   await page.getByRole("button", { name: /Submit registration/ }).click();
   await expect(page.getByText("Registration received")).toBeVisible({ timeout: 30_000 });
+  // The mobile number is stored as 10 digits, for the committee only.
+  expect(await page.content()).not.toContain("9876543210");
   // Players are not shown a registration ID or sent to a status page.
   await expect(page.getByText(/registration id/i)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Important dates" }).first()).toBeVisible();
@@ -49,6 +55,7 @@ test("a player registers with a UPI reference", async ({ page }) => {
   await page.reload();
   await page.fill("#reg-full_name", `${name} Again`);
   await page.fill("#reg-flat_number", flat());
+  await page.fill("#reg-mobile", "9876543210");
   await page.fill("#reg-jersey_name", "AGAIN");
   await page.locator('label:has(input[name="tshirt_size"][value="M"])').click();
   await choose(page, "#reg-photo", { name: "photo.png", mimeType: "image/png", buffer: PNG });

@@ -45,6 +45,7 @@ function playerPayload(overrides = {}) {
     submission_token: uid(),
     full_name: `Player ${counter}`,
     flat_number: `a-${counter % 100000}`,
+    mobile: '9876543210',
     jersey_name: 'rocky',
     tshirt_size: 'L',
     photo_path: `registrations/${uid()}/photo.jpg`,
@@ -171,9 +172,13 @@ describe('registration', () => {
     assert.ok(stats.roles.not_given >= 1);
   });
   test('stores normalised flat and jersey names with a pending payment of the configured fee', async () => {
-    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ flat_number: 'b  204', jersey_name: 'k. rahul', payment_utr: '4321 5678 9012' })]));
-    const row = await asSuper((c) => c.query('select flat_number, jersey_name, payment_status, payment_amount, payment_utr from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
-    assert.deepEqual(row, { flat_number: 'B 204', jersey_name: 'K. RAHUL', payment_status: 'pending', payment_amount: 350, payment_utr: '432156789012' });
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ flat_number: 'b  204', mobile: '+91 98765-43210', jersey_name: 'k. rahul', payment_utr: '4321 5678 9012' })]));
+    const row = await asSuper((c) => c.query('select flat_number, mobile, jersey_name, payment_status, payment_amount, payment_utr from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.deepEqual(row, { flat_number: 'B 204', mobile: '9876543210', jersey_name: 'K. RAHUL', payment_status: 'pending', payment_amount: 350, payment_utr: '432156789012' });
+    // A mobile number is required and must be a 10-digit Indian number; family members may share one.
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: undefined })])), /10-digit mobile/);
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: '12345 67890' })])), /10-digit mobile/);
+    await asService((c) => rpc(c, 'submit_registration', [playerPayload({ mobile: '09876543210' })]));
   });
   test('honours the registration window and needs UPI set up and a 12-digit reference', async () => {
     await asSuper((c) => c.query('update public.site_settings set registration_open = false'));
@@ -196,6 +201,7 @@ describe('registration', () => {
     assert.equal(ok.full_name, p.full_name);
     assert.equal(ok.flat_number, undefined, 'flat number is never echoed');
     assert.equal(ok.payment_utr, undefined, 'UPI reference is never echoed');
+    assert.equal(ok.mobile, undefined, 'mobile number is never echoed');
     const wrong = await asService((c) => rpc(c, 'check_registration_status', [r.registration_id, 'Z-999']));
     assert.equal(wrong, null);
   });

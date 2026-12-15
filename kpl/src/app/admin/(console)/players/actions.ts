@@ -65,6 +65,7 @@ function cleanPlayer(d: Omit<PlayerInput, "status" | "payment_status">) {
   return {
     full_name: d.full_name,
     flat_number: d.flat_number,
+    mobile: d.mobile,
     jersey_name: d.jersey_name,
     tshirt_size: d.tshirt_size,
     playing_role: d.playing_role,

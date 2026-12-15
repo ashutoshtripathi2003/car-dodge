@@ -101,6 +101,7 @@ export function PlayerEditor({ player, photoUrl }: { player: Player; photoUrl: s
   const initial: PlayerFormValues = {
     full_name: player.full_name,
     flat_number: player.flat_number ?? "",
+    mobile: player.mobile ?? "",
     jersey_name: player.jersey_name ?? "",
     tshirt_size: player.tshirt_size ?? "",
     playing_role: player.playing_role ?? "",

@@ -43,6 +43,20 @@ export const jerseyNameField = z
       .regex(/^[A-Z][A-Z .'-]*$/, "Use English letters, spaces, dots and hyphens only"),
   );
 
+/**
+ * An Indian mobile number, stored as 10 digits. Accepts spaces, dashes, a
+ * leading +91 or 91, or a leading 0, as people usually type them.
+ */
+export const mobileField = z
+  .string({ error: "Enter your mobile number" })
+  .transform((v) => {
+    const d = v.replace(/\D/g, "");
+    if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+    if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+    return d;
+  })
+  .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"));
+
 /** The 12-digit UPI reference number (UTR / UPI Ref No.) shown in every UPI app after paying. */
 export const utrField = z
   .string({ error: "Enter the 12-digit UPI reference number" })
@@ -65,6 +79,7 @@ export const registrationSchema = z.object({
   submission_token: z.uuid(),
   full_name: nameField,
   flat_number: flatField,
+  mobile: mobileField,
   jersey_name: jerseyNameField,
   tshirt_size: tshirtSizeField,
   photo: uploadedFileSchema.nullable().refine((v) => v !== null, "Upload a recent photo of yourself"),
@@ -101,6 +116,7 @@ const optionalEnum = <T extends readonly [string, ...string[]]>(values: T) =>
 export const adminPlayerSchema = z.object({
   full_name: nameField,
   flat_number: flatField,
+  mobile: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), mobileField.nullable()),
   jersey_name: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), jerseyNameField.nullable()),
   tshirt_size: optionalEnum(TSHIRT_SIZES),
   playing_role: optionalEnum(PLAYING_ROLES),
