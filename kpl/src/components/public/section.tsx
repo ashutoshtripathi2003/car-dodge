@@ -21,11 +21,12 @@ export function SectionTitle({ title, intro, action }: { title: string; intro?: 
   );
 }
 
-export function PageHero({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
+export function PageHero({ title, intro, eyebrow, children }: { title: ReactNode; intro?: ReactNode; eyebrow?: string; children?: ReactNode }) {
   return (
     <div className="relative overflow-hidden border-b border-line bg-[radial-gradient(90%_120%_at_85%_0%,#16255a_0%,#0a1330_45%,#04060c_100%)] pt-18">
       <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-gold/10 blur-3xl" aria-hidden />
       <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 sm:pb-16 sm:pt-20">
+        {eyebrow && <p className="mb-4 whitespace-pre font-display text-xl font-bold text-gold-light sm:text-2xl">{eyebrow}</p>}
         <h1 className="font-display text-6xl font-black leading-[0.9] sm:text-7xl lg:text-8xl">{title}</h1>
         {intro && <p className="mt-4 max-w-2xl text-lg text-mist">{intro}</p>}
         {children}

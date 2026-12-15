@@ -7,10 +7,12 @@
   base = "kpl"
   command = "npm run build"
   publish = ".next"
-  # Skip the build (and its credits) when a push changes only documentation.
-  # Runs in kpl/: any change to the app, or to this file, still builds. If the
-  # previous build is unknown, git diff fails and Netlify builds as usual.
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml ':(exclude)docs' ':(exclude)README.md'"
+  # Netlify is now the standby copy of the site; the main site runs on Vercel.
+  # Exit code 0 cancels every Netlify build, so merges use no Netlify credits.
+  # The standby keeps serving its last deploy. To build on Netlify again, put
+  # back the line below this comment block in place of "exit 0":
+  #   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml ':(exclude)docs' ':(exclude)README.md'"
+  ignore = "exit 0"
 
 [build.environment]
   NODE_VERSION = "22"
