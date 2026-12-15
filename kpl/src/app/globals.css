@@ -105,6 +105,10 @@ body {
   .prose-kpl li::marker { color: var(--color-gold); }
   .prose-kpl strong { color: var(--color-paper); }
   .prose-kpl a { color: var(--color-gold-light); text-decoration: underline; text-underline-offset: 3px; }
+  .prose-kpl.rules-list ul { list-style: none; margin: 0; }
+  .prose-kpl.rules-list li { position: relative; margin: 0 0 0.9rem; padding-left: 1.4rem; color: var(--color-paper); }
+  .prose-kpl.rules-list li:last-child { margin-bottom: 0; }
+  .prose-kpl.rules-list li::before { content: ""; position: absolute; left: 0; top: 0.72em; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--color-gold); }
 }
 
 @media (prefers-reduced-motion: reduce) {

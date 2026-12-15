@@ -51,16 +51,17 @@ export function RichText({ text, className }: { text: string; className?: string
     <div className={cn("prose-kpl", className)}>
       {blocks.map((block, i) => {
         const lines = block.split("\n");
-        if (block.startsWith("## ")) return <h2 key={i}>{inline(block.slice(3))}</h2>;
-        if (block.startsWith("### ")) return <h3 key={i}>{inline(block.slice(4))}</h3>;
+        if (lines.length === 1 && block.startsWith("## ")) return <h2 key={i}>{inline(block.slice(3))}</h2>;
+        if (lines.length === 1 && block.startsWith("### ")) return <h3 key={i}>{inline(block.slice(4))}</h3>;
         if (lines.every((l) => /^[-*] /.test(l)))
           return <ul key={i}>{lines.map((l, j) => <li key={j}>{inline(l.slice(2))}</li>)}</ul>;
         if (lines.every((l) => /^\d+\. /.test(l)))
           return <ol key={i}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\d+\. /, ""))}</li>)}</ol>;
-        if (lines[0].startsWith("## ")) {
+        if (lines[0].startsWith("## ") || lines[0].startsWith("### ")) {
+          const h3 = lines[0].startsWith("### ");
           return (
             <div key={i}>
-              <h2>{inline(lines[0].slice(3))}</h2>
+              {h3 ? <h3>{inline(lines[0].slice(4))}</h3> : <h2>{inline(lines[0].slice(3))}</h2>}
               <RichTextLines lines={lines.slice(1)} />
             </div>
           );
