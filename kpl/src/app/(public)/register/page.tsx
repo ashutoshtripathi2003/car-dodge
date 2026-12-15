@@ -22,11 +22,21 @@ export default async function RegisterPage() {
   return (
     <>
       <PageHero
-        eyebrow={`${s.short_name} ${s.season}  |  Season ${seasonNumber}`}
-        title={open ? "The wait is over" : "Player registration"}
+        title={
+          open ? (
+            <>
+              {s.short_name} {s.season}
+              <span className="hidden sm:inline"> | </span>
+              <br className="sm:hidden" />
+              Season {seasonNumber}
+            </>
+          ) : (
+            "Player registration"
+          )
+        }
         intro={
           open
-            ? `The ${s.tournament_name} returns for Season ${seasonNumber}, bigger and louder than ever. Same passion, fiercer rivalries and one more shot at the trophy. Register now, get picked at the auction, and write your name into ${s.short_name} history.`
+            ? `We are excited to announce that ${s.short_name} ${s.season} – Season ${seasonNumber} is back once again! With the same passion, energy, and love for cricket, player registrations are now open. Join us, be a part of the action, and help us make ${s.short_name} Season ${seasonNumber} a successful and memorable tournament. 🥳🏏🏆`
             : "Registrations are closed for this season."
         }
       >
