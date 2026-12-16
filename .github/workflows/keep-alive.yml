@@ -6,7 +6,7 @@
 # Cloudflare R2 still answer. If any check fails, this job fails and GitHub
 # emails the repository owner.
 #
-# Setup (once): GitHub repository -> Settings -> Secrets and variables ->
+# Setup (once), in the original repository, not a fork: Settings -> Secrets and variables ->
 # Actions -> Variables tab -> New repository variable:
 #   Name:  KPL_SITE_URLS
 #   Value: the site address, for example https://kpl2027.vercel.app
@@ -23,6 +23,9 @@ permissions:
 
 jobs:
   check:
+    # Runs in the original repository only. A fork (the copy a Vercel site may
+    # be built from) skips it, so it does not fail there for want of the setting.
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
