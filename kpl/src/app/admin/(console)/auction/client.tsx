@@ -3,13 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/field";
 import { formatMoney, isoToIstLocal } from "@/lib/format";
-import { deleteAuction, deleteCategory, saveAuction, saveCategory } from "./actions";
+import { deleteAuction, deleteAuctionCompletely, deleteCategory, saveAuction, saveCategory } from "./actions";
 
 const FORMATS = [
   {
@@ -20,7 +20,7 @@ const FORMATS = [
   { value: "queue", title: "Queue", text: "Players come up one after another in pool order." },
 ] as const;
 
-export function AuctionButton({ auction }: { auction?: { id: string; name: string; scheduled_at: string | null; status: string; format: string } }) {
+export function AuctionButton({ auction, hideDelete = false }: { auction?: { id: string; name: string; scheduled_at: string | null; status: string; format: string }; hideDelete?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({
@@ -37,7 +37,7 @@ export function AuctionButton({ auction }: { auction?: { id: string; name: strin
       <Button size={auction ? "sm" : "md"} variant={auction ? "ghost" : "gold"} onClick={() => setOpen(true)}>{auction ? "Edit details" : <><Plus className="size-4" aria-hidden /> New auction</>}</Button>
       <Dialog open={open} onClose={() => setOpen(false)} title={auction ? "Edit auction" : "New auction"}
         footer={<>
-          {auction?.status === "scheduled" && <Button variant="ghost" className="mr-auto text-danger" onClick={() => setConfirmDelete(true)}>Delete auction</Button>}
+          {auction?.status === "scheduled" && !hideDelete && <Button variant="ghost" className="mr-auto text-danger" onClick={() => setConfirmDelete(true)}>Delete auction</Button>}
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
           <Button loading={busy} form="auction-form" type="submit">{auction ? "Save changes" : "Create auction"}</Button>
         </>}>
@@ -74,6 +74,37 @@ export function AuctionButton({ auction }: { auction?: { id: string; name: strin
           description="Only possible before it starts and once the pool is empty."
           onConfirm={() => start(async () => { const r = await deleteAuction(auction.id); if (r.ok) { toast.success(r.message); router.push("/admin/auction"); } else { toast.error(r.error); setConfirmDelete(false); } })} />
       )}
+    </>
+  );
+}
+
+/** Super Admin: delete an auction at any stage except while it is live, undoing everything it did. */
+export function DeleteAuctionButton({ auction, poolCount, soldCount }: { auction: { id: string; name: string; status: string }; poolCount: number; soldCount: number }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, start] = useTransition();
+  const live = auction.status === "live";
+  const parts = [
+    poolCount ? `${poolCount} player${poolCount === 1 ? "" : "s"} leave the pool` : null,
+    soldCount ? `${soldCount} bought player${soldCount === 1 ? "" : "s"} leave their team and are free again, and each team gets its money back` : null,
+    auction.status !== "scheduled" ? "all bids and the auction log are removed" : null,
+  ].filter(Boolean);
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="text-danger" disabled={live} title={live ? "Pause the auction before deleting it" : undefined} onClick={() => setOpen(true)}>
+        <Trash2 className="size-4" aria-hidden /> Delete auction
+      </Button>
+      <ConfirmDialog open={open} onClose={() => setOpen(false)} tone="danger" busy={busy} confirmWord="DELETE" confirmLabel="Delete auction"
+        title={`Delete "${auction.name}"?`}
+        description={<>
+          {parts.length ? <>Everything this auction did is undone: {parts.join("; ")}.</> : "This auction is empty and has not started."}
+          {" "}Player registrations are kept. This cannot be undone.
+        </>}
+        onConfirm={() => start(async () => {
+          const r = await deleteAuctionCompletely(auction.id, auction.name);
+          if (r.ok) { toast.success(r.message); setOpen(false); router.push("/admin/auction"); router.refresh(); }
+          else toast.error(r.error);
+        })} />
     </>
   );
 }

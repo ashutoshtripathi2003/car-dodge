@@ -214,6 +214,6 @@ tests/                  database tests (RLS, auction, concurrency) and Playwrigh
 
 * Supabase daily backups (Pro: PITR recommended for auction day).
 * A `pg_dump` before and after the auction (see `docs/DEPLOYMENT.md`).
-* Auction tables are never deleted: completed auctions stay queryable and exportable.
+* Auction tables are kept after an auction ends, so completed auctions stay queryable and exportable. The one exception is the Super Admin "Delete auction" button (`auction_delete`), meant for test runs: it undoes the auction (squads, purses, captain, bids, pool, log) and writes an audit entry. It is refused while the auction is live.
 * Realtime disconnects fall back to 2-second polling automatically; the control
   room shows a connection indicator.

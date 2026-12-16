@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/misc";
 import { Badge, LiveDot, STATUS_TONE } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { label } from "@/lib/labels";
-import { AuctionButton } from "../client";
+import { AuctionButton, DeleteAuctionButton } from "../client";
 import { PoolManager, type PoolLot } from "./pool";
 
 export const metadata: Metadata = { title: "Auction pool" };
@@ -35,13 +35,15 @@ export default async function PoolPage({ params }: { params: Promise<{ id: strin
       full_name: p.full_name, playing_role: p.playing_role, city: p.city };
   });
   const manage = can(ctx, "manage_pool") && auction.status !== "completed";
+  const owner = can(ctx, "manage_settings");
   return (
     <>
       <PageHeader
         title={auction.name}
         description={<span className="inline-flex items-center gap-2"><Badge tone={STATUS_TONE[auction.status] ?? "neutral"}>{auction.status === "live" && <LiveDot />}{label(auction.status)}</Badge> {rows.length} players in the pool</span>}
         actions={<>
-          {can(ctx, "manage_pool") && <AuctionButton auction={auction} />}
+          {can(ctx, "manage_pool") && <AuctionButton auction={auction} hideDelete={owner} />}
+          {owner && <DeleteAuctionButton auction={auction} poolCount={rows.length} soldCount={rows.filter((r) => r.status === "sold").length} />}
           {manage && <Link className={buttonClass("ghost", "sm")} href={`/admin/auction/${id}/import`}><Upload className="size-4" aria-hidden /> Import pool</Link>}
           <Link className={buttonClass("ghost", "sm")} href={`/admin/auction/${id}/display`} target="_blank"><MonitorPlay className="size-4" aria-hidden /> Big-screen display</Link>
           {can(ctx, "run_auction") && auction.status !== "completed" && <Link className={buttonClass("gold", "sm")} href={`/admin/auction/${id}/room`}><Gavel className="size-4" aria-hidden /> Control room</Link>}

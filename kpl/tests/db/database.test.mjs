@@ -778,3 +778,57 @@ describe('category draw auction (chits, garage, average last player)', () => {
     await asAuction((c) => rpc(c, 'auction_end', [ctx.auction]));
   });
 });
+
+describe('deleting an auction', () => {
+  const ctx = {};
+  before(async () => {
+    ctx.team = await makeTeam('Delta Royals', 50000);
+    ctx.players = [];
+    for (let i = 0; i < 3; i++) ctx.players.push(await approvedEligiblePlayer());
+    ctx.auction = await asAuction((c) =>
+      c.query(`insert into public.auctions (name) values ('Test Run Auction') returning id`).then((r) => r.rows[0].id),
+    );
+    await asAuction((c) => rpc(c, 'auction_add_to_pool', [ctx.auction, ctx.players, null, 1000]));
+    await asAuction((c) => rpc(c, 'auction_start', [ctx.auction]));
+    const lotId = await asAuction((c) => rpc(c, 'auction_next_lot', [ctx.auction]));
+    await asAuction((c) => rpc(c, 'auction_place_bid', [lotId, ctx.team, 1000, null]));
+    await asAuction((c) => rpc(c, 'auction_confirm_sale', [lotId, 1000, ctx.team]));
+    ctx.sold = await asSuper((c) => c.query('select player_id from public.auction_lots where id = $1', [lotId]).then((r) => r.rows[0].player_id));
+    await asSuper((c) => c.query('update public.teams set captain_player_id = $1 where id = $2', [ctx.sold, ctx.team]));
+  });
+
+  test('only a Super Admin can delete, with the right name, and not while live', async () => {
+    await expectError(asAuction((c) => rpc(c, 'auction_delete', [ctx.auction, 'Test Run Auction'])), /KPL_FORBIDDEN/);
+    await expectError(asSuper((c) => rpc(c, 'auction_delete', [ctx.auction, 'Wrong name'])), /type the auction name/);
+    await expectError(asSuper((c) => rpc(c, 'auction_delete', [ctx.auction, 'Test Run Auction'])), /is live/);
+  });
+
+  test('a started auction is deleted and everything it did is undone', async () => {
+    await asAuction((c) => rpc(c, 'auction_pause', [ctx.auction]));
+    const r = await asSuper((c) => rpc(c, 'auction_delete', [ctx.auction, '  test run auction ']));
+    assert.equal(r.players_in_pool, 3);
+    assert.equal(r.players_released, 1);
+    assert.ok(r.bids >= 1);
+
+    const left = await asSuper((c) => c.query(
+      `select (select count(*)::int from public.auctions where id = $1) as auctions,
+              (select count(*)::int from public.auction_lots where auction_id = $1) as lots,
+              (select count(*)::int from public.bids where auction_id = $1) as bids,
+              (select count(*)::int from public.auction_events where auction_id = $1) as events,
+              (select count(*)::int from public.team_members where player_id = $2) as members`, [ctx.auction, ctx.sold]).then((x) => x.rows[0]));
+    assert.deepEqual(left, { auctions: 0, lots: 0, bids: 0, events: 0, members: 0 });
+
+    const t = await asSuper((c) => c.query('select purse_spent, players_bought, captain_player_id from public.teams where id = $1', [ctx.team]).then((x) => x.rows[0]));
+    assert.deepEqual([Number(t.purse_spent), t.players_bought, t.captain_player_id], [0, 0, null]);
+
+    const players = await asSuper((c) => c.query('select count(*)::int as n from public.players where id = any($1)', [ctx.players]).then((x) => x.rows[0].n));
+    assert.equal(players, 3, 'player registrations are kept');
+
+    // The players can go straight into a new auction.
+    const fresh = await asAuction((c) => c.query(`insert into public.auctions (name) values ('Real Auction') returning id`).then((x) => x.rows[0].id));
+    assert.equal(await asAuction((c) => rpc(c, 'auction_add_to_pool', [fresh, ctx.players, null, null])), 3);
+
+    const log = await asSuper((c) => c.query(`select details from public.audit_logs where action = 'auction.deleted' order by created_at desc limit 1`).then((x) => x.rows[0]));
+    assert.equal(log.details.name, 'Test Run Auction');
+  });
+});
