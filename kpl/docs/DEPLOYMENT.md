@@ -175,7 +175,11 @@ Set it up once:
 2. Name `KPL_SITE_URLS`, value the site address, for example `https://kpl2027.vercel.app`. To check the standby as well, put both addresses separated by a space.
 3. **Actions → Daily check-in → Run workflow** to try it now. A green tick means all is well.
 
+Set the variable in the original repository, not in a fork: the job skips itself in a fork.
+
 If a check fails, the job turns red and GitHub emails the repository owner. Open the site address followed by `/api/public/health` to see which part failed. GitHub turns off scheduled jobs in a repository with no changes for 60 days; if that happens, **Actions** shows a button to turn it back on.
+
+**If the site is built from a fork:** the automatic "Sync fork" job cannot copy changes to files in `.github/workflows` (GitHub only lets a person do that), so such an update makes it fail and email you. Open the fork on GitHub and press **Sync fork → Update branch** once; the automatic sync works again for later updates.
 
 ## Registration payments
 
