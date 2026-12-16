@@ -42,6 +42,20 @@ export async function deleteAuction(auctionId: string) {
   }, { revalidate: REVALIDATE });
 }
 
+/**
+ * Delete an auction and undo everything it did (pool, bids, squads, purses).
+ * Super Admin only, and not while it is live; the database checks both again.
+ */
+export async function deleteAuctionCompletely(auctionId: string, confirmName: string) {
+  return adminAction("manage_settings", async ({ supabase }) => {
+    const r = must(await supabase.rpc("auction_delete", {
+      p_auction: id.parse(auctionId), p_confirm_name: z.string().max(200).parse(confirmName),
+    })) as { name: string; players_in_pool: number; bids: number; players_released: number };
+    const freed = r.players_released ? ` ${r.players_released} bought player${r.players_released === 1 ? " is" : "s are"} free again and team money is back.` : "";
+    return { ok: true as const, message: `"${r.name}" deleted.${freed}` };
+  }, { revalidate: [...REVALIDATE, "/admin/teams", "/"] });
+}
+
 // -------------------------------------------------------------- categories
 const categorySchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(40),
