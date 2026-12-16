@@ -165,19 +165,11 @@ It prints a temporary password once. Either way, sign in at `/admin/login` and t
    Each person gets a one-time temporary password to pass on in person.
 4. In **Settings → Registration and tournament rules**, upload the payment QR code from the committee's bank or UPI business app, check the fee and the number of teams, and choose **Save rules**. The UPI ID inside the QR code is read and filled in for you (it powers the one-tap pay button on phones); a QR code that is not a UPI payment code is refused. Until a QR code or UPI ID is saved, players see "QR code coming soon" and cannot submit.
 
-## Daily check-in (keeps Supabase awake)
+## Checking the site
 
-A free Supabase project pauses after about a week without visitors. A GitHub job, **Daily check-in** (`.github/workflows/keep-alive.yml`), opens `/api/public/health` on the site every morning at 08:47 India time. That reads one row from Supabase, which keeps the project awake, and checks that the website and Cloudflare R2 answer. The page shows only "ok" or "failed", never any keys.
+There is no automatic daily check. To check by hand, open the site address followed by `/api/public/health`, for example `https://kpl2027.vercel.app/api/public/health`. It shows "ok" or "failed" for the website, Supabase and Cloudflare R2, never any keys.
 
-Set it up once:
-
-1. GitHub repository → **Settings → Secrets and variables → Actions → Variables** tab → **New repository variable**.
-2. Name `KPL_SITE_URLS`, value the site address, for example `https://kpl2027.vercel.app`. To check the standby as well, put both addresses separated by a space.
-3. **Actions → Daily check-in → Run workflow** to try it now. A green tick means all is well.
-
-Set the variable in the original repository, not in a fork: the job skips itself in a fork.
-
-If a check fails, the job turns red and GitHub emails the repository owner. Open the site address followed by `/api/public/health` to see which part failed. GitHub turns off scheduled jobs in a repository with no changes for 60 days; if that happens, **Actions** shows a button to turn it back on.
+A free Supabase project pauses after about a week with no visitors. While registrations and the league are running, normal visits keep it awake. If it ever pauses, open the Supabase dashboard and choose **Restore project**.
 
 **If the site is built from a fork:** the automatic "Sync fork" job cannot copy changes to files in `.github/workflows` (GitHub only lets a person do that), so such an update makes it fail and email you. Open the fork on GitHub and press **Sync fork → Update branch** once; the automatic sync works again for later updates.
 

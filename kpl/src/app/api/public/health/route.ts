@@ -5,11 +5,10 @@ import { pingR2, r2Enabled } from "@/lib/r2";
 export const dynamic = "force-dynamic";
 
 /**
- * Daily check-in (see .github/workflows/keep-alive.yml). Reading one row keeps
- * a free Supabase project from pausing for inactivity; the R2 check confirms
- * file storage still answers. Only "ok" or "failed" is returned, never details
- * or secrets. Answers 503 if anything fails, so the scheduled job fails and
- * GitHub emails the repository owner.
+ * Site check, opened by hand. Reading one row confirms Supabase answers (and
+ * counts as activity for a free project); the R2 check confirms file storage
+ * still answers. Only "ok" or "failed" is returned, never details or secrets.
+ * Answers 503 if anything fails.
  */
 export async function GET() {
   const checks: Record<string, "ok" | "failed" | "not used"> = { website: "ok", supabase: "failed", r2: "not used" };
