@@ -113,7 +113,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         <div className="space-y-6">
           <Panel>
             <PanelHeader title="Registration fee" description="Check the UPI reference against the committee's bank account." />
-            <PaymentPanel player={p} fee={settings.registration_fee} canReview={review} proofUrl={proofUrl} />
+            <PaymentPanel player={p} fee={settings.registration_fee} canReview={review} proofUrl={proofUrl} canDeleteProof={can(ctx, "manage_settings")} />
           </Panel>
           {Boolean(docs?.length) && (
             <Panel>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FileText } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
 import { Textarea } from "@/components/ui/field";
@@ -13,7 +13,7 @@ import { formatDateTime } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { Player } from "@/lib/types";
 import {
-  addNote, bulkSetArchived, deletePlayers, openDocument, setPaymentStatus, setPlayerPhoto, updatePlayer,
+  addNote, bulkSetArchived, deletePaymentScreenshots, deletePlayers, openDocument, setPaymentStatus, setPlayerPhoto, updatePlayer,
 } from "../actions";
 
 type Pending = { kind: "archive"; value: boolean } | { kind: "delete" } | null;
@@ -99,17 +99,32 @@ export function PlayerEditor({ player, photoUrl }: { player: Player; photoUrl: s
 type PaymentAction = "verified" | "rejected" | "offline";
 
 export function PaymentPanel({
-  player, fee, canReview, proofUrl,
+  player, fee, canReview, proofUrl, canDeleteProof = false,
 }: {
   player: Pick<Player, "id" | "payment_status" | "payment_utr" | "payment_amount" | "payment_proof_path" | "payment_note" | "payment_verified_at">;
   fee: number;
   canReview: boolean;
   /** Signed link to the payment screenshot, if there is one. */
   proofUrl: string | null;
+  /** Owner only: delete the screenshot once the payment is checked. */
+  canDeleteProof?: boolean;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<PaymentAction | null>(null);
   const [busy, start] = useTransition();
+  const [deleting, setDeleting] = useState(false);
+  const checked = player.payment_status === "verified" || player.payment_status === "offline";
+
+  function removeProof() {
+    start(async () => {
+      const res = await deletePaymentScreenshots({ ids: [player.id] });
+      if (res.ok) {
+        toast.success(res.message);
+        setDeleting(false);
+        router.refresh();
+      } else toast.error(res.error);
+    });
+  }
 
   function run(note: string) {
     if (!pending) return;
@@ -148,9 +163,20 @@ export function PaymentPanel({
       <div>
         <p className="mb-2 text-sm text-steel">Payment screenshot</p>
         {player.payment_proof_path ? (
-          <ProofPreview url={proofUrl} name="the payment screenshot" path={player.payment_proof_path} />
+          <>
+            <ProofPreview url={proofUrl} name="the payment screenshot" path={player.payment_proof_path} />
+            {canDeleteProof && (
+              checked ? (
+                <Button size="sm" variant="ghost" className="mt-2 text-danger" onClick={() => setDeleting(true)}>
+                  <Trash2 className="size-4" aria-hidden /> Delete screenshot
+                </Button>
+              ) : (
+                <p className="mt-2 text-xs text-steel">You can delete the screenshot after the payment is marked received or paid offline.</p>
+              )
+            )}
+          </>
         ) : (
-          <p className="text-sm text-mist">The player did not upload one.</p>
+          <p className="text-sm text-mist">{checked ? "No screenshot is kept." : "The player did not upload one."}</p>
         )}
       </div>
       {player.payment_status === "pending" && (
@@ -182,6 +208,16 @@ export function PaymentPanel({
         }
         confirmLabel={pending === "verified" ? "Payment received" : pending === "rejected" ? "Save issue" : "Mark paid offline"}
         tone={pending === "rejected" ? "danger" : "gold"}
+      />
+      <ConfirmDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        onConfirm={removeProof}
+        busy={busy}
+        title="Delete the payment screenshot?"
+        description="The screenshot is deleted from storage for good. The payment status and UPI reference number stay on the record."
+        confirmLabel="Delete screenshot"
+        tone="danger"
       />
     </div>
   );

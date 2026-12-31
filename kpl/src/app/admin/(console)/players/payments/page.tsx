@@ -122,6 +122,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             }))}
             fee={fee}
             canReview={review}
+            canDeleteProof={can(ctx, "manage_settings")}
           />
         ) : (
           <EmptyState title={VIEWS[view].empty} />
