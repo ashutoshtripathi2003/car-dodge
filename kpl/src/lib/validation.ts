@@ -40,7 +40,7 @@ export const jerseyNameField = z
       .string()
       .min(1, "Enter the name to print on your jersey")
       .max(15, "Keep it to 15 characters or fewer")
-      .regex(/^[A-Z][A-Z .'-]*$/, "Use English letters, spaces, dots and hyphens only"),
+      .regex(/^[A-Z0-9][A-Z0-9 .'-]*$/, "Use English letters, numbers, spaces, dots and hyphens only"),
   );
 
 /**

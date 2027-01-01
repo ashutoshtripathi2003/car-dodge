@@ -168,6 +168,15 @@ describe('registration', () => {
     const stats = await asSuper((c) => c.query('select public.admin_dashboard_stats() as s').then((x) => x.rows[0].s));
     assert.ok(stats.roles.not_given >= 1);
   });
+  test('jersey names may include numbers, but not other symbols or more than 15 characters', async () => {
+    const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ jersey_name: 'rocky 7' })]));
+    const row = await asSuper((c) => c.query('select jersey_name from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));
+    assert.equal(row.jersey_name, 'ROCKY 7');
+    const r2 = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ jersey_name: '07 MSD' })]));
+    assert.ok(r2.player_id);
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ jersey_name: 'ROCKY#7' })])), /jersey_name|check/);
+    await expectError(asService((c) => rpc(c, 'submit_registration', [playerPayload({ jersey_name: 'ABCDEFGHIJ 12345' })])), /jersey_name|check/);
+  });
   test('stores normalised flat and jersey names with a pending payment of the configured fee', async () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ flat_number: 'b  204', mobile: '+91 98765-43210', jersey_name: 'k. rahul', payment_utr: '4321 5678 9012' })]));
     const row = await asSuper((c) => c.query('select flat_number, mobile, jersey_name, payment_status, payment_amount, payment_utr from public.players where id = $1', [r.player_id]).then((x) => x.rows[0]));

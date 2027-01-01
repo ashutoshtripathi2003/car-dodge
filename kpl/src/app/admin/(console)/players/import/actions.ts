@@ -8,7 +8,7 @@ const row = z.object({
   registration_id: z.string().regex(/^[A-Z0-9]{2,10}-\d{3,6}$/).nullable(),
   full_name: z.string().min(2).max(120),
   flat_number: z.string().regex(/^[A-Z0-9][A-Z0-9 /.-]{0,19}$/),
-  jersey_name: z.string().regex(/^[A-Z][A-Z .'-]{0,14}$/).nullable(),
+  jersey_name: z.string().regex(/^[A-Z0-9][A-Z0-9 .'-]{0,14}$/).nullable(),
   tshirt_size: z.enum(TSHIRT_SIZES).nullable(),
   playing_role: z.enum(PLAYING_ROLES).nullable(),
   payment_utr: z.string().regex(/^\d{12}$/).nullable(),
