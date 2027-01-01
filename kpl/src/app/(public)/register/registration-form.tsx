@@ -227,7 +227,7 @@ export function RegistrationForm({ setup }: { setup: RegistrationSetup }) {
             </div>
             {errors.playing_role && <p id="reg-playing_role-error" role="alert" className="mt-1.5 text-sm text-danger">{errors.playing_role}</p>}
           </fieldset>
-          <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters">
+          <Field label="Name to print on your jersey" htmlFor="reg-jersey_name" required error={errors.jersey_name} hint="Up to 15 letters or numbers">
             <Input
               {...aria("jersey_name")}
               autoComplete="off"

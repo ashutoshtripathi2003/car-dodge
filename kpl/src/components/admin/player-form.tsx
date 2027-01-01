@@ -64,7 +64,7 @@ export function PlayerForm({
         <Field label="Full name" htmlFor="pl-full_name" required error={err("full_name")} className="lg:col-span-2"><Input {...f("full_name")} /></Field>
         <Field label="Flat number" htmlFor="pl-flat_number" required error={err("flat_number")}><Input autoCapitalize="characters" {...f("flat_number")} /></Field>
         <Field label="Mobile number" htmlFor="pl-mobile" error={err("mobile")} hint="10 digits"><Input type="tel" inputMode="tel" maxLength={16} {...f("mobile")} /></Field>
-        <Field label="Name on jersey" htmlFor="pl-jersey_name" error={err("jersey_name")} hint="Up to 15 letters"><Input maxLength={15} autoCapitalize="characters" {...f("jersey_name")} /></Field>
+        <Field label="Name on jersey" htmlFor="pl-jersey_name" error={err("jersey_name")} hint="Up to 15 letters or numbers"><Input maxLength={15} autoCapitalize="characters" {...f("jersey_name")} /></Field>
         <Field label="T-shirt size" htmlFor="pl-tshirt_size" error={err("tshirt_size")}>
           <Select {...f("tshirt_size")}><option value="">Not given</option>{TSHIRT_SIZES.map((r) => <option key={r} value={r}>{r}</option>)}</Select>
         </Field>

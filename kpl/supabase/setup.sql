@@ -28,6 +28,7 @@
 --   20261215000400_no_approval_step.sql
 --   20261216000100_delete_auction.sql
 --   20261231000100_delete_payment_screenshots.sql
+--   20270101000100_jersey_name_numbers.sql
 
 begin;
 
@@ -4606,5 +4607,18 @@ $$;
 
 revoke all on function public.delete_payment_screenshots(uuid[]) from public, anon;
 grant execute on function public.delete_payment_screenshots(uuid[]) to authenticated;
+
+-- ===========================================================================
+-- 20270101000100_jersey_name_numbers.sql
+-- ===========================================================================
+
+-- Jersey names may include numbers, for example "ROCKY 7" or "MSD07".
+-- Still up to 15 characters: letters, numbers, spaces, dots, hyphens and
+-- apostrophes, starting with a letter or number.
+
+alter table public.players drop constraint if exists players_jersey_name_check;
+alter table public.players
+  add constraint players_jersey_name_check
+  check (jersey_name is null or jersey_name ~ '^[A-Z0-9][A-Z0-9 .''-]{0,14}$');
 
 commit;

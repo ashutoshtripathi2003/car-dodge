@@ -33,7 +33,7 @@ export function normFlat(v: unknown) {
 
 export function normJersey(v: unknown) {
   const s = String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
-  return /^[A-Z][A-Z .'-]{0,14}$/.test(s) ? s : null;
+  return /^[A-Z0-9][A-Z0-9 .'-]{0,14}$/.test(s) ? s : null;
 }
 
 /** UPI references are 12 digits; spreadsheets often add spaces or turn them into numbers. */
