@@ -78,7 +78,8 @@ one database that every module reads from and writes to.
   every player `approved` and auction-eligible unless archived, whatever the
   payment shows. Bank statements are matched on the
   server and never stored. Payment screenshots sit in the private
-  `player-documents` bucket.
+  `player-documents` bucket; a Super Admin can delete them once the payment
+  is checked (`delete_payment_screenshots`), and the server removes the files.
 * **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
   trigger on `teams` under an advisory lock.
 * **Status checks** need Registration ID **and** flat number; responses reveal

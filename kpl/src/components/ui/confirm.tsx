@@ -70,17 +70,21 @@ export function ConfirmDialog({
         </>
       }
     >
-      {children}
-      {confirmWord && (
-        <Field label={`Type ${confirmWord} to confirm`} htmlFor="confirm-word" required>
-          <Input id="confirm-word" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
-        </Field>
-      )}
-      {requireReason && (
-        <Field label={reasonLabel} htmlFor="confirm-reason" hint="Recorded in the audit log." required>
-          <Textarea id="confirm-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" autoFocus />
-        </Field>
-      )}
+      {children || confirmWord || requireReason ? (
+        <>
+          {children}
+          {confirmWord && (
+            <Field label={`Type ${confirmWord} to confirm`} htmlFor="confirm-word" required>
+              <Input id="confirm-word" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+            </Field>
+          )}
+          {requireReason && (
+            <Field label={reasonLabel} htmlFor="confirm-reason" hint="Recorded in the audit log." required>
+              <Textarea id="confirm-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" autoFocus />
+            </Field>
+          )}
+        </>
+      ) : null}
     </Dialog>
   );
 }

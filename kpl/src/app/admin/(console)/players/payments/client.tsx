@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Badge, PAYMENT_TONE } from "@/components/ui/badge";
 import { label } from "@/lib/labels";
 import { formatDateTime } from "@/lib/format";
-import { matchStatement, setPaymentStatus } from "../actions";
+import { deletePaymentScreenshots, matchStatement, setPaymentStatus } from "../actions";
 
 interface Match {
   id: string;
@@ -165,13 +165,28 @@ type Row = {
 
 type Action = "verified" | "rejected" | "offline";
 
-export function PaymentQueue({ rows, fee, canReview }: { rows: Row[]; fee: number; canReview: boolean }) {
+export function PaymentQueue({ rows, fee, canReview, canDeleteProof = false }: { rows: Row[]; fee: number; canReview: boolean; canDeleteProof?: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<{ status: Action; ids: string[] } | null>(null);
   const [busy, start] = useTransition();
   const [viewing, setViewing] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
   const all = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const [deleting, setDeleting] = useState(false);
+  // Screenshots of the selected payments that are already checked.
+  const deletable = rows.filter((r) => selected.has(r.id) && r.payment_proof_path && (r.payment_status === "verified" || r.payment_status === "offline"));
+
+  function removeProofs() {
+    start(async () => {
+      const res = await deletePaymentScreenshots({ ids: deletable.map((r) => r.id) });
+      if (res.ok) {
+        toast.success(res.message);
+        setDeleting(false);
+        setSelected(new Set());
+        router.refresh();
+      } else toast.error(res.error);
+    });
+  }
 
   function run(note: string) {
     if (!pending) return;
@@ -196,9 +211,24 @@ export function PaymentQueue({ rows, fee, canReview }: { rows: Row[]; fee: numbe
           <span className="mr-2 text-sm font-semibold">{selected.size} selected</span>
           <Button size="sm" onClick={() => setPending({ status: "verified", ids: [...selected] })}>Payment received</Button>
           <Button size="sm" variant="danger" onClick={() => setPending({ status: "rejected", ids: [...selected] })}>There is an issue</Button>
+          {canDeleteProof && deletable.length > 0 && (
+            <Button size="sm" variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
+              Delete {deletable.length} screenshot{deletable.length === 1 ? "" : "s"}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
       )}
+      <ConfirmDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        onConfirm={removeProofs}
+        busy={busy}
+        title={`Delete ${deletable.length} payment screenshot${deletable.length === 1 ? "" : "s"}?`}
+        description="Only screenshots of payments marked received or paid offline are deleted, from storage, for good. The payment status and UPI reference numbers stay on the records."
+        confirmLabel="Delete screenshots"
+        tone="danger"
+      />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[960px] text-sm">
           <thead className="border-b border-line text-left text-xs text-steel">

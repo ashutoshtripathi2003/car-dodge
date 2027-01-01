@@ -38,6 +38,22 @@ export async function deletePlayers(input: { ids: string[] }) {
   }, { revalidate: [...REVALIDATE, "/"] });
 }
 
+/** Delete payment screenshots of checked payments, from the record and from storage. Super Admin only. */
+export async function deletePaymentScreenshots(input: { ids: string[] }) {
+  return adminAction("manage_settings", async ({ supabase }) => {
+    const p = z.object({ ids: ids.max(500) }).parse(input);
+    const res = must(await supabase.rpc("delete_payment_screenshots", { p_player_ids: p.ids })) as {
+      deleted: number;
+      files: { bucket: "player-documents"; path: string }[];
+    };
+    const failed = await deleteStoredFiles(res.files);
+    const n = res.deleted;
+    if (n === 0) return { ok: true as const, data: 0, message: "There were no screenshots to delete." };
+    const msg = `${n} payment screenshot${n === 1 ? "" : "s"} deleted.`;
+    return { ok: true as const, data: n, message: failed ? `${msg} ${failed} file${failed === 1 ? "" : "s"} could not be removed from storage.` : msg };
+  }, { revalidate: [...REVALIDATE, "/admin/players/payments"] });
+}
+
 type PlayerInput = z.infer<typeof adminPlayerSchema>;
 
 function cleanPlayer(d: Omit<PlayerInput, "status" | "payment_status">) {

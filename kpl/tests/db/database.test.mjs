@@ -265,6 +265,36 @@ describe('payments', () => {
     const r = await asService((c) => rpc(c, 'submit_registration', [playerPayload()]));
     await asRegistration((c) => rpc(c, 'set_payment_status', [[r.player_id], 'offline', 'Paid cash to the treasurer']));
   });
+  test('payment screenshots: only the owner deletes them, and only once the payment is checked', async () => {
+    const proof = (id) => asSuper((c) => c.query('select payment_proof_path, payment_utr, payment_status from public.players where id = $1', [id]).then((x) => x.rows[0]));
+    const a = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ payment_proof_path: `registrations/${uid()}/payment.jpg` })]));
+    const b = await asService((c) => rpc(c, 'submit_registration', [playerPayload({ payment_proof_path: `registrations/${uid()}/payment.png` })]));
+    // Not checked yet: refused, nothing changes.
+    await expectError(asSuper((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id]])), /not marked received/);
+    // Payment checkers and other admins cannot delete; the public cannot call it at all.
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[a.player_id], 'verified', null]));
+    await asRegistration((c) => rpc(c, 'set_payment_status', [[b.player_id], 'offline', 'Cash']));
+    await expectError(asRegistration((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id]])), /KPL_FORBIDDEN/);
+    await expectError(asAuction((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id]])), /KPL_FORBIDDEN/);
+    await expectError(asAnon((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id]])), /permission denied/);
+    const before = await proof(a.player_id);
+    assert.ok(before.payment_proof_path);
+    // The owner deletes both; the files to remove from storage come back.
+    const res = await asSuper((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id, b.player_id]]));
+    assert.equal(res.deleted, 2);
+    assert.equal(res.files.length, 2);
+    assert.ok(res.files.every((f) => f.bucket === 'player-documents'));
+    assert.ok(res.files.some((f) => f.path === before.payment_proof_path));
+    const after = await proof(a.player_id);
+    assert.equal(after.payment_proof_path, null);
+    assert.equal(after.payment_utr, before.payment_utr);
+    assert.equal(after.payment_status, 'verified');
+    // Running it again finds nothing to delete.
+    const again = await asSuper((c) => rpc(c, 'delete_payment_screenshots', [[a.player_id]]));
+    assert.equal(again.deleted, 0);
+    const audit = await asSuper((c) => c.query(`select count(*)::int n from public.audit_logs where action = 'players.payment_screenshot_deleted' and details::text like $1`, [`%${a.registration_id}%`]));
+    assert.equal(audit.rows[0].n, 1);
+  });
   test('the database refuses more active teams than the league allows', async () => {
     const active = await asSuper((c) => c.query('select count(*)::int n from public.teams where is_active').then((x) => x.rows[0].n));
     await asSuper((c) => c.query('update public.site_settings set max_teams = $1', [Math.max(2, active)]));
