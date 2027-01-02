@@ -10,8 +10,7 @@ import { useAuctionRoom, useCountdown, usePlayerPhoto, useTicker } from "@/compo
 import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
-import { SoundButton, useDisplaySound, type SceneSound } from "./display-sound";
-import { scheduleSoldSound } from "./sold-sound";
+import { SoundButton, useDisplaySound } from "./display-sound";
 import type { DisplaySounds } from "@/lib/display-sounds";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
@@ -70,7 +69,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
               <StatusPill status={state.auction.status} />
             </>
           )}
-          {<SoundButton on={sound.on} onToggle={sound.toggle} />}
+          {sound.hasMusic && <SoundButton on={sound.on} onToggle={sound.toggle} />}
           <FullscreenButton />
         </div>
       </header>
@@ -89,7 +88,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
 
       {state && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
-      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1} sound={sound.scene}
+      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
       <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>
       <AnimatePresence>{drawing && board && cur && <ChitDraw key={drawing.id} board={board} pickedLot={cur.lot.id} pickedName={cur.player.full_name} garage={drawing.data.garage === true} />}</AnimatePresence>
@@ -291,10 +290,9 @@ function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
   );
 }
 
-function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean; sound?: SceneSound | null }) {
+function Splash({ last, sym, draw, category, logoUrl, topSale }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean }) {
   const reduce = useReducedMotion();
   const sold = last.status === "sold";
-  useSoldSound(sold ? sound : null);
   const url = usePlayerPhoto(last.player.photo_path);
   return (
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
@@ -381,38 +379,6 @@ function CountUp({ to, sym, className }: { to: number; sym: string; className?: 
     return () => cancelAnimationFrame(raf);
   }, [to, reduce]);
   return <span className={className}>{formatMoney(reduce ? to : shown, sym)}</span>;
-}
-
-/**
- * The gavel when a player is sold. Starts
- * once when the SOLD card appears, a little late if the recordings were still
- * loading, and fades out if the card closes first.
- */
-function useSoldSound(sound: SceneSound | null | undefined) {
-  const latest = useRef(sound);
-  useEffect(() => { latest.current = sound; });
-  const on = Boolean(sound);
-  const ready = Boolean(sound?.samples.gavel);
-  const master = useRef<GainNode | null>(null);
-  useEffect(() => {
-    if (!on || master.current) return;
-    // On the first sale after sound is turned on, give the recordings a moment to load.
-    const t = window.setTimeout(() => {
-      const cur = latest.current;
-      if (!cur || master.current) return;
-      cur.duck(true);
-      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples);
-    }, ready ? 0 : 700);
-    return () => window.clearTimeout(t);
-  }, [on, ready]);
-  // Fade out if the SOLD card closes while a sound is still going.
-  useEffect(() => () => {
-    const m = master.current, cur = latest.current;
-    if (!m) return;
-    if (cur) m.gain.setTargetAtTime(0, cur.ctx.currentTime, 0.25);
-    window.setTimeout(() => m.disconnect(), 1500);
-    cur?.duck(false);
-  }, []);
 }
 
 function FullscreenButton() {

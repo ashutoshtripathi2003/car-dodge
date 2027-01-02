@@ -80,16 +80,15 @@ one database that every module reads from and writes to.
   server and never stored. Payment screenshots sit in the private
   `player-documents` bucket; a Super Admin can delete them once the payment
   is checked (`delete_payment_screenshots`), and the server removes the files.
-* **Big screen sound.** When a player is sold, the display plays a gavel
-  (`public/sounds/sold-gavel.mp3`, CC0; see `public/sounds/CREDITS.md`) with a
-  Web Audio boom under it. An unsold player gets the UNSOLD card and no sound.
-  Optional background music can be uploaded in Settings:
-  `auction_settings.display_sounds` maps the `music` slot to a file in
-  `public-media` under `sounds/`. Only `manage_settings` can change it (row
+* **Big screen sound.** The display plays no sound effects: SOLD and UNSOLD
+  are shown on screen only. Optional background music can be uploaded in
+  Settings: `auction_settings.display_sounds` maps the `music` slot to a file
+  in `public-media` under `sounds/`, and the display shows a "Tap for sound"
+  button only when music is set. Only `manage_settings` can change it (row
   policy), and a check constraint (`valid_display_sounds`) refuses unknown
   slots, other folders and non-audio extensions. Older slots from the removed
   garage scene (truck, horn, stamp, shutter_up, shutter_down) are still
-  accepted by the constraint but no longer played.
+  accepted by the constraint but never played.
 * **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
   trigger on `teams` under an advisory lock.
 * **Status checks** need Registration ID **and** flat number; responses reveal
