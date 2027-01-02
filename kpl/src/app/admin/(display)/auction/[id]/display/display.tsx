@@ -10,6 +10,7 @@ import { useAuctionRoom, useCountdown, usePlayerPhoto, useTicker } from "@/compo
 import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
+import { GarageRun } from "./garage-run";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
 const SPLASH_MS = 9000;
@@ -29,6 +30,8 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
   // unless the next player is already on the block.
   const splash = last && !cur && now > 0 && serverNow() - new Date(last.closed_at).getTime() < SPLASH_MS ? last : null;
   const draw = state?.auction.format === "category_draw";
+  // With reduced motion, a garage player gets the still GARAGE card instead of the truck.
+  const reduceMotion = useReducedMotion();
   const board = state?.board ?? null;
   // Play the chit draw when the player on the block was just drawn.
   const chit = state?.events.find((e) => e.event_type === "chit_drawn");
@@ -84,7 +87,10 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
 
       {state && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
-      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
+      <AnimatePresence>{splash && draw && splash.status === "unsold" && !reduceMotion ? (
+        <GarageRun key={`garage:${splash.lot_id}:${splash.closed_at}`} name={splash.player.full_name} photoPath={splash.player.photo_path}
+          category={board?.category.id === splash.category_id ? board?.category.name : undefined} />
+      ) : splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
       <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>
       <AnimatePresence>{drawing && board && cur && <ChitDraw key={drawing.id} board={board} pickedLot={cur.lot.id} pickedName={cur.player.full_name} garage={drawing.data.garage === true} />}</AnimatePresence>
