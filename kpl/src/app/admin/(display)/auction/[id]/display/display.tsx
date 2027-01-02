@@ -11,6 +11,7 @@ import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
 import { SoundButton, useDisplaySound } from "./display-sound";
+import { SquadsView, useSquads } from "./squads-view";
 import type { DisplaySounds } from "@/lib/display-sounds";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
@@ -51,6 +52,11 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
   }
   const showSting = sting && sting.key === lotKey && now - sting.at < RECORD_MS ? sting : null;
 
+  // The control room can put every team's squad up between players. A player
+  // on the block always takes the screen back.
+  const squadsOn = state?.auction.display_view === "squads" && !cur;
+  const { squads, error: squadsError } = useSquads(auctionId, squadsOn, `${state?.counts.sold ?? 0}:${state?.events[0]?.id ?? 0}`);
+
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
       <Backdrop color={cur?.category?.color ?? board?.category.color} />
@@ -77,6 +83,8 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
       <main className="relative z-10 flex min-h-0 flex-1 items-center px-[3vw]">
         {!state ? (
           <p className="w-full text-center text-[3vh] text-steel">{error ?? "Connecting…"}</p>
+        ) : squadsOn ? (
+          <SquadsView squads={squads} error={squadsError} sym={sym} />
         ) : cur ? (
           <Spotlight state={state} seconds={seconds} sym={sym} isRecord={isRecord} />
         ) : draw && board && (state.auction.status === "live" || state.auction.status === "paused") ? (
@@ -86,7 +94,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
         )}
       </main>
 
-      {state && <PurseStrip state={state} sym={sym} />}
+      {state && !squadsOn && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
       <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>

@@ -828,12 +828,48 @@ describe('category draw auction (chits, garage, average last player)', () => {
     assert.deepEqual([Number(t.purse_spent), t.players_bought], [0, 0]);
   });
 
+  test('the control room puts the squads on the big screen', async () => {
+    const view = () => asSuper((c) => c.query('select display_view from public.auctions where id = $1', [ctx.auction]).then((r) => r.rows[0].display_view));
+    assert.equal((await state()).auction.display_view, 'live');
+    await expectError(asRegistration((c) => rpc(c, 'auction_show_squads', [ctx.auction, true])), /KPL_FORBIDDEN/);
+    await expectError(asAnon((c) => rpc(c, 'auction_show_squads', [ctx.auction, true])), /permission denied/);
+    await expectError(asAuction((c) => c.query(`update public.auctions set display_view = 'squads' where id = $1`, [ctx.auction])), /controlled by the auction engine/);
+    assert.equal(await asAuction((c) => rpc(c, 'auction_show_squads', [ctx.auction, true])), 'squads');
+    assert.equal((await state()).auction.display_view, 'squads');
+
+    const squads = await asAuction((c) => rpc(c, 'get_auction_squads', [ctx.auction]));
+    assert.deepEqual(squads.map((t) => t.id), ctx.teams);
+    const names = (i) => squads[i].players.map((p) => p.id);
+    const playerOf = (lotId) => lot(lotId).then((l) => l.player_id);
+    assert.deepEqual(names(A), [await playerOf(ctx.first)]);
+    assert.deepEqual(names(B), [await playerOf(ctx.third)]);
+    assert.equal(squads[B].players[0].price, 2300);
+    assert.equal(squads[B].players[0].category, 'Black Horse Test');
+    assert.equal(squads[B].purse_remaining, 20000 - 2300);
+    assert.deepEqual(names(D), []);
+    await expectError(asRegistration((c) => rpc(c, 'get_auction_squads', [ctx.auction])), /KPL_FORBIDDEN/);
+    await expectError(asAnon((c) => rpc(c, 'get_auction_squads', [ctx.auction])), /permission denied/);
+
+    // Drawing a player puts the big screen back on the auction, and squads
+    // cannot cover a live player.
+    await asAuction((c) => rpc(c, 'auction_set_category', [ctx.auction, ctx.other]));
+    const drawn = await asAuction((c) => rpc(c, 'auction_draw_lot', [ctx.auction]));
+    assert.equal(await view(), 'live');
+    await expectError(asAuction((c) => rpc(c, 'auction_show_squads', [ctx.auction, true])), /finish the current player first/);
+    await asAuction((c) => rpc(c, 'auction_mark_unsold', [drawn]));
+    await asAuction((c) => rpc(c, 'auction_show_squads', [ctx.auction, true]));
+    assert.equal(await asAuction((c) => rpc(c, 'auction_show_squads', [ctx.auction, false])), 'live');
+    assert.equal(await view(), 'live');
+  });
+
   test('the next category replaces the board, and the auction ends cleanly', async () => {
     await asAuction((c) => rpc(c, 'auction_set_category', [ctx.auction, ctx.other]));
     const s = await state();
     assert.equal(s.board.category.id, ctx.other);
     assert.equal(s.board.lots.length, 1);
     await asAuction((c) => rpc(c, 'auction_end', [ctx.auction]));
+    // The final squads can still be shown once the auction is over.
+    assert.equal(await asAuction((c) => rpc(c, 'auction_show_squads', [ctx.auction, true])), 'squads');
   });
 });
 

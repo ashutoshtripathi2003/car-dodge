@@ -201,6 +201,17 @@ test("category draw: chits, an unsold player and the last player at the average 
   await expect(page.getByText(`${category} is complete`)).toBeVisible();
   await expect(screen.getByText(/player, at the average price/)).toBeVisible({ timeout: 10_000 });
 
+  // Between players, the control room can put every team's squad on the big screen.
+  await page.getByRole("button", { name: "Show squads" }).click();
+  expect(await nextToast(page)).toContain("Squads are on the big screen");
+  const squads = screen.getByRole("region", { name: "Team squads" });
+  await expect(squads).toBeVisible({ timeout: 10_000 });
+  await expect(squads.getByText(first)).toBeVisible();
+  await expect(squads.getByText(teams[1][0])).toBeVisible();
+  await page.getByRole("button", { name: "Back to auction" }).click();
+  expect(await nextToast(page)).toContain("back on the auction");
+  await expect(squads).toHaveCount(0, { timeout: 10_000 });
+
   await page.getByRole("button", { name: "End auction" }).click();
   await dialog(page).getByRole("button", { name: "End auction" }).click();
   expect(await nextToast(page)).toContain("ended");

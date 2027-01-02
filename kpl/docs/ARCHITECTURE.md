@@ -80,6 +80,13 @@ one database that every module reads from and writes to.
   server and never stored. Payment screenshots sit in the private
   `player-documents` bucket; a Super Admin can delete them once the payment
   is checked (`delete_payment_screenshots`), and the server removes the files.
+* **Squads on the big screen.** `auctions.display_view` is `live` or
+  `squads`. Only `auction_show_squads()` changes it (needs `run_auction`; the
+  auctions guard refuses direct updates), and it refuses while a player is
+  live. A trigger on `auction_lots` sets it back to `live` whenever a player
+  goes live, so a drawn player is never hidden. The big screen reads the
+  squads with `get_auction_squads()`, which has the same access check as
+  `get_auction_state()`.
 * **Big screen sound.** The display plays no sound effects: SOLD and UNSOLD
   are shown on screen only. Optional background music can be uploaded in
   Settings: `auction_settings.display_sounds` maps the `music` slot to a file

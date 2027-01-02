@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban, Shuffle, UserCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban, Shuffle, UserCheck, Users } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge, LiveDot } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm";
@@ -65,6 +65,8 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
     );
   }
 
+  const squadsOn = state.auction.display_view === "squads";
+
   const teamBlock = (t: RoomTeam): string | null => {
     if (!lot || lot.status !== "live") return "No player on the block";
     if (!live) return "Auction paused";
@@ -91,6 +93,17 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
             </span>
             <span>Sold {state.counts.sold}</span><span>Unsold {state.counts.unsold}</span><span>Queued {state.counts.queued}</span>
             <span>Spent {formatMoney(state.counts.total_spent, sym)}</span>
+          </div>
+          {/* Big screen view: on the left, where notifications never cover it. */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {squadsOn
+              ? <Button onClick={() => send({ cmd: "squads", auction: auctionId, show: false }, "The big screen is back on the auction.")} disabled={busy}><Users className="size-4" aria-hidden /> Back to auction</Button>
+              : <Button variant="subtle" onClick={() => send({ cmd: "squads", auction: auctionId, show: true }, "Squads are on the big screen.")} disabled={busy || lot?.status === "live"}><Users className="size-4" aria-hidden /> Show squads</Button>}
+            <span className="text-sm text-steel">
+              {squadsOn ? "The big screen is showing every team's squad. Drawing the next player switches it back by itself."
+                : lot?.status === "live" ? "Sell this player or mark them unsold, then you can show the squads."
+                : "Put every team's players and money left on the big screen."}
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

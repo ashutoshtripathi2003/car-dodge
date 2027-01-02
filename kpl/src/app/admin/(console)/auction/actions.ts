@@ -296,6 +296,7 @@ const command = z.discriminatedUnion("cmd", [
   z.object({ cmd: z.literal("reauction"), lot: id, base_price: optMoney }),
   z.object({ cmd: z.literal("set_category"), auction: id, category: id.nullable() }),
   z.object({ cmd: z.literal("draw"), auction: id }),
+  z.object({ cmd: z.literal("squads"), auction: id, show: z.boolean() }),
   z.object({ cmd: z.literal("assign"), lot: id, team: id, price: money, reason: z.string().trim().max(300).optional() }),
 ]);
 export type RoomCommand = z.input<typeof command>;
@@ -326,6 +327,7 @@ export async function roomCommand(input: RoomCommand) {
       case "reauction": return must(await call("auction_reauction_lot", { p_lot: c.lot, p_base_price: c.base_price }));
       case "set_category": return must(await call("auction_set_category", { p_auction: c.auction, p_category: c.category }));
       case "draw": return must(await call("auction_draw_lot", { p_auction: c.auction }));
+      case "squads": return must(await call("auction_show_squads", { p_auction: c.auction, p_show: c.show }));
       case "assign": return must(await call("auction_assign_lot", { p_lot: c.lot, p_team: c.team, p_price: c.price, p_reason: c.reason || null }));
     }
   }, { revalidate: ["/auction"] });
@@ -366,7 +368,9 @@ export interface RoomState {
   server_time: string;
   auction: {
     id: string; name: string; status: "scheduled" | "live" | "paused" | "completed"; current_lot_id: string | null;
-    format: AuctionFormat; current_category_id: string | null; timer_ends_at: string | null; paused_remaining_ms: number | null; started_at: string | null; ended_at: string | null };
+    format: AuctionFormat; current_category_id: string | null;
+    /** What the big screen shows: the auction, or every team's squad. */
+    display_view?: "live" | "squads"; timer_ends_at: string | null; paused_remaining_ms: number | null; started_at: string | null; ended_at: string | null };
   settings: { currency_symbol: string; allow_jump_bids: boolean; block_bids_after_timer: boolean; bid_timer_seconds: number; lot_timer_seconds: number; bid_increment_rules: { from: number; increment: number }[] };
   current: null | { lot: RoomLot; min_next_bid: number; increment: number; category: { id: string; name: string; color: string } | null; player: RoomPlayer; bids: RoomBid[] };
   teams: RoomTeam[];
