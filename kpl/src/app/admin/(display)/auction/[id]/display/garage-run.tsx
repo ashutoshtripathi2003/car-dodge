@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { initials } from "@/lib/format";
 import { usePlayerPhoto } from "@/components/admin/auction/live";
+import { scheduleGarageSound } from "./garage-sound";
 
 /**
  * The big-screen moment when a player goes to the garage (no bid):
@@ -45,8 +47,17 @@ const POP_SCALE = 1.9;
 const POP_L = 50 - CARD_W / 2;
 const POP_B = 52 - CARD_H / 2;
 
-export function GarageRun({ name, photoPath, category }: { name: string; photoPath: string | null; category?: string }) {
+export function GarageRun({ name, photoPath, category, audio }: { name: string; photoPath: string | null; category?: string; audio?: AudioContext | null }) {
   const url = usePlayerPhoto(photoPath);
+  // The engine, horn, stamp and shutter sounds, in step with the scene. Stops if the scene ends early.
+  useEffect(() => {
+    if (!audio) return;
+    const master = scheduleGarageSound(audio, audio.destination, audio.currentTime + 0.02);
+    return () => {
+      master.gain.setTargetAtTime(0, audio.currentTime, 0.05);
+      setTimeout(() => master.disconnect(), 300);
+    };
+  }, [audio]);
   return (
     <motion.div
       className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-ink"
