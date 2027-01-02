@@ -1,6 +1,6 @@
 /** Sound files the big screen can play, set in Admin → Settings → Big screen sounds. */
 export const SOUND_SLOTS = [
-  { key: "music", label: "Background music", hint: "Plays on a loop while the big screen is open, quieter when a player is sold." },
+  { key: "music", label: "Background music", hint: "Plays on a loop while the big screen is open, once someone taps Tap for sound." },
 ] as const;
 
 export type SoundSlot = (typeof SOUND_SLOTS)[number]["key"];

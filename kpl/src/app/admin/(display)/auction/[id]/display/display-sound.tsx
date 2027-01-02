@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import type { DisplaySounds } from "@/lib/display-sounds";
-import { loadSamples, type Samples } from "./sound-samples";
 
 const KEY = "kpl-display-sound";
 const listeners = new Set<() => void>();
@@ -20,16 +19,6 @@ function writeWanted(on: boolean) {
 }
 
 const MUSIC_VOLUME = 0.55;
-const MUSIC_DUCKED = 0.15;
-
-/** What the SOLD moment needs to play sound. */
-export type SceneSound = {
-  ctx: AudioContext;
-  /** Recordings bundled with the site, once loaded. */
-  samples: Samples;
-  /** Turn the background music down while the gavel plays. */
-  duck: (on: boolean) => void;
-};
 
 /** Fade an audio element's volume to a level over about `ms`. Returns a function that stops the fade. */
 export function fadeTo(el: HTMLAudioElement, level: number, ms = 400, then?: () => void) {
@@ -93,7 +82,6 @@ export function useDisplaySound(urls: DisplaySounds) {
 
   // Background music: loops while sound is on.
   const music = useRef<HTMLAudioElement | null>(null);
-  const ducked = useRef(false);
   const stopFade = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!on || !musicUrl) return;
@@ -102,7 +90,7 @@ export function useDisplaySound(urls: DisplaySounds) {
     el.preload = "auto";
     el.volume = 0;
     music.current = el;
-    el.play().then(() => { stopFade.current = fadeTo(el, ducked.current ? MUSIC_DUCKED : MUSIC_VOLUME, 1200); }).catch(() => {});
+    el.play().then(() => { stopFade.current = fadeTo(el, MUSIC_VOLUME, 1200); }).catch(() => {});
     return () => {
       stopFade.current?.();
       music.current = null;
@@ -110,25 +98,7 @@ export function useDisplaySound(urls: DisplaySounds) {
     };
   }, [on, musicUrl]);
 
-  const duck = useCallback((down: boolean) => {
-    ducked.current = down;
-    const el = music.current;
-    if (!el) return;
-    stopFade.current?.();
-    stopFade.current = fadeTo(el, down ? MUSIC_DUCKED : MUSIC_VOLUME, down ? 300 : 1200);
-  }, []);
-
-  // The bundled recordings, loaded once sound is on.
-  const [samples, setSamples] = useState<Samples>({});
-  useEffect(() => {
-    if (!audio) return;
-    let live = true;
-    loadSamples(audio).then((s) => { if (live) setSamples(s); });
-    return () => { live = false; };
-  }, [audio]);
-
-  const scene = useMemo<SceneSound | null>(() => (on && audio ? { ctx: audio, samples, duck } : null), [on, audio, samples, duck]);
-  return { scene, on, toggle, hasMusic: Boolean(musicUrl) };
+  return { on, toggle, hasMusic: Boolean(musicUrl) };
 }
 
 export function SoundButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
