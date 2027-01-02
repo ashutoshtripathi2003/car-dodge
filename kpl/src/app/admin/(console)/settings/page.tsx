@@ -54,7 +54,7 @@ export default async function SettingsPage() {
               }} /></div>
             </Panel>
             <Panel>
-              <PanelHeader title="Big screen sounds" description="Upload real recordings and music for the auction big screen. MP3 or M4A, up to 15 MB each. Empty slots use the built-in sounds." />
+              <PanelHeader title="Big screen sounds" description="Optional background music for the auction big screen. MP3 or M4A, up to 15 MB." />
               <SoundsForm initial={a.display_sounds ?? {}} />
             </Panel>
             <Panel>

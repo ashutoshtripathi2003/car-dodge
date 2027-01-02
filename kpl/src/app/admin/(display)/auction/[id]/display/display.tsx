@@ -10,15 +10,12 @@ import { useAuctionRoom, useCountdown, usePlayerPhoto, useTicker } from "@/compo
 import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
-import { GarageRun } from "./garage-run";
 import { SoundButton, useDisplaySound, type SceneSound } from "./display-sound";
-import { scheduleSoldSound } from "./garage-sound";
+import { scheduleSoldSound } from "./sold-sound";
 import type { DisplaySounds } from "@/lib/display-sounds";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
 const SPLASH_MS = 9000;
-/** A garage scene can still start this long after the decision (a slow connection), and then plays in full. */
-const GARAGE_WINDOW_MS = 20000;
 /** How long the chit-draw reveal plays before the player spotlight. */
 const DRAW_MS = 4200;
 /** How long the new-record burst holds the stage. */
@@ -34,15 +31,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
   // Show the SOLD / UNSOLD moment for a few seconds after a lot closes,
   // unless the next player is already on the block.
   const draw = state?.auction.format === "category_draw";
-  // With reduced motion, a garage player gets the still GARAGE card instead of the truck.
-  const reduceMotion = useReducedMotion();
-  // The garage truck scene always plays to its end, however late the screen
-  // heard about the decision: it closes itself when it is done.
-  const garage = Boolean(last && draw && last.status === "unsold" && !reduceMotion);
-  const [garageDone, setGarageDone] = useState<string | null>(null);
-  const lastKey = last ? `${last.lot_id}:${last.closed_at}` : null;
-  const splashMs = garage ? GARAGE_WINDOW_MS : SPLASH_MS;
-  const splash = last && !cur && now > 0 && !(garage && garageDone === lastKey) && serverNow() - new Date(last.closed_at).getTime() < splashMs ? last : null;
+  const splash = last && !cur && now > 0 && serverNow() - new Date(last.closed_at).getTime() < SPLASH_MS ? last : null;
   const sound = useDisplaySound(sounds);
   const board = state?.board ?? null;
   // Play the chit draw when the player on the block was just drawn.
@@ -100,10 +89,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
 
       {state && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
-      <AnimatePresence>{splash && garage ? (
-        <GarageRun key={`garage:${splash.lot_id}:${splash.closed_at}`} onDone={() => setGarageDone(`${splash.lot_id}:${splash.closed_at}`)} name={splash.player.full_name} photoPath={splash.player.photo_path}
-          category={board?.category.id === splash.category_id ? board?.category.name : undefined} sound={sound.scene} />
-      ) : splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1} sound={sound.scene}
+      <AnimatePresence>{splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1} sound={sound.scene}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
       <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>
       <AnimatePresence>{drawing && board && cur && <ChitDraw key={drawing.id} board={board} pickedLot={cur.lot.id} pickedName={cur.player.full_name} garage={drawing.data.garage === true} />}</AnimatePresence>
@@ -308,7 +294,7 @@ function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
 function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean; sound?: SceneSound | null }) {
   const reduce = useReducedMotion();
   const sold = last.status === "sold";
-  useSoldSound(sold ? sound : null, !last.assigned);
+  useSoldSound(sold ? sound : null);
   const url = usePlayerPhoto(last.player.photo_path);
   return (
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
@@ -327,7 +313,7 @@ function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: 
           )}
           <motion.p initial={reduce ? false : { scale: sold ? 3.2 : 2.2, opacity: 0, rotate: -12 }} animate={{ scale: 1, opacity: 1, rotate: -4 }} transition={sold ? { type: "spring", stiffness: 420, damping: 20, delay: 0.1 } : { type: "spring", stiffness: 260, damping: 18, delay: 0.1 }}
             className={cn("relative inline-block overflow-hidden rounded-[1.5vh] border-[0.8vh] px-[3vw] font-display text-[20vh] font-black leading-[1.05]", sold ? "border-gold text-metal shadow-[0_0_8vh_rgba(243,210,122,0.35)]" : "border-steel text-steel")}>
-            {sold ? "SOLD" : draw ? "GARAGE" : "UNSOLD"}
+            {sold ? "SOLD" : "UNSOLD"}
             {/* A shine runs across the gold. */}
             {sold && !reduce && (
               <motion.span aria-hidden className="absolute inset-y-0 w-[35%] -skew-x-12 bg-gradient-to-r from-transparent via-white/55 to-transparent"
@@ -350,7 +336,7 @@ function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: 
                 <span>{last.team.name}</span><CountUp to={last.sold_price ?? 0} sym={sym} className="text-gold-light tabular" />
               </p>
             ) : (
-              <p className="mt-[1.4vh] text-[3vh] text-steel">{draw ? `No bid. Back after the rest of ${category ?? "the category"}.` : "May return later in the auction"}</p>
+              <p className="mt-[1.4vh] text-[3vh] text-steel">{draw ? `No bid. Comes back after the rest of ${category ?? "the category"}.` : "May return later in the auction"}</p>
             )}
             {sold && topSale && (
               <motion.p initial={reduce ? false : { opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.9, type: "spring", stiffness: 260, damping: 16 }}
@@ -398,12 +384,11 @@ function CountUp({ to, sym, className }: { to: number; sym: string; className?: 
 }
 
 /**
- * The gavel and the "Sold!" voice when a player is sold (the voice only for a
- * real sale, not a player given at the average price). Starts
+ * The gavel when a player is sold. Starts
  * once when the SOLD card appears, a little late if the recordings were still
  * loading, and fades out if the card closes first.
  */
-function useSoldSound(sound: SceneSound | null | undefined, voice: boolean) {
+function useSoldSound(sound: SceneSound | null | undefined) {
   const latest = useRef(sound);
   useEffect(() => { latest.current = sound; });
   const on = Boolean(sound);
@@ -416,10 +401,10 @@ function useSoldSound(sound: SceneSound | null | undefined, voice: boolean) {
       const cur = latest.current;
       if (!cur || master.current) return;
       cur.duck(true);
-      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples, voice);
+      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples);
     }, ready ? 0 : 700);
     return () => window.clearTimeout(t);
-  }, [on, ready, voice]);
+  }, [on, ready]);
   // Fade out if the SOLD card closes while a sound is still going.
   useEffect(() => () => {
     const m = master.current, cur = latest.current;
@@ -470,7 +455,7 @@ function CategoryBoard({ board, sym }: { board: RoomBoard; sym: string }) {
           </p>
         </div>
         <p className="shrink-0 text-right text-[2.2vh] text-steel">
-          {board.last_player ? <span className="text-gold-light">Last player, last team</span> : bowl ? `${bowl} chit${bowl === 1 ? "" : "s"} in the bowl` : garage ? `${garage} in the garage` : "Category complete"}
+          {board.last_player ? <span className="text-gold-light">Last player, last team</span> : bowl ? `${bowl} chit${bowl === 1 ? "" : "s"} in the bowl` : garage ? `${garage} unsold, coming back` : "Category complete"}
         </p>
       </div>
 
@@ -512,7 +497,7 @@ function BoardCard({ lot, color, sym }: { lot: BoardLot; color: string; sym: str
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {url ? <img src={url} alt="" className={cn("size-full object-cover", (sold || garage) && "grayscale-[60%] opacity-60")} />
           : <span className="flex size-full items-center justify-center font-display text-[10vh] font-black text-white/15" aria-hidden>{initials(lot.player.full_name)}</span>}
-        {garage && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[0.8vh] border-[0.4vh] border-danger px-[1vw] font-display text-[4vh] font-black text-danger">GARAGE</span>}
+        {garage && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[0.8vh] border-[0.4vh] border-danger px-[1vw] font-display text-[4vh] font-black text-danger">UNSOLD</span>}
         {sold && lot.team && (
           <div className="absolute inset-x-0 bottom-0 p-[1.2vh]" style={{ background: `linear-gradient(transparent, ${lot.team.primary_color}ee)` }}>
             <p className="truncate font-display text-[2.6vh] font-black leading-tight">{lot.team.name}</p>
@@ -549,7 +534,7 @@ function ChitDraw({ board, pickedLot, pickedName, garage }: { board: RoomBoard; 
     <motion.div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-ink" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}
       role="status" aria-live="assertive" aria-label={`Chit drawn: ${pickedName}`}>
       <div aria-hidden className="absolute inset-0 opacity-30" style={{ background: `radial-gradient(50% 50% at 50% 50%, ${board.category.color}, transparent 70%)` }} />
-      <p className="relative text-[3vh] text-mist">{garage ? `${board.category.name}: drawing from the garage` : `${board.category.name}: drawing a chit`}</p>
+      <p className="relative text-[3vh] text-mist">{garage ? `${board.category.name}: drawing from the unsold players` : `${board.category.name}: drawing a chit`}</p>
       <div className={cn("relative mt-[3vh] rounded-[2vh] border-[0.5vh] bg-paper px-[4vw] py-[3vh] text-ink shadow-[0_4vh_10vh_-2vh_rgba(0,0,0,0.8)] transition-transform", done ? "rotate-0 scale-100" : "-rotate-2 scale-95")}
         style={{ borderColor: board.category.color }}>
         <p aria-hidden className="font-display text-[11vh] font-black leading-none tracking-tight">{shown}</p>

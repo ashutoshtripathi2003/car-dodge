@@ -47,7 +47,7 @@ export default async function AuctionsPage() {
                       <p className="mt-1 text-sm text-steel">
                         {a.status === "completed" ? `Finished ${formatDateTime(a.ended_at)}` : a.started_at ? `Started ${formatDateTime(a.started_at)}` : a.scheduled_at ? `Scheduled for ${formatDateTime(a.scheduled_at)}` : "Not scheduled"}
                       </p>
-                      <p className="mt-0.5 text-sm text-mist">{a.format === "category_draw" ? "Category draw: chits, garage, average last player" : "Queue: players in pool order"}</p>
+                      <p className="mt-0.5 text-sm text-mist">{a.format === "category_draw" ? "Category draw: chits, unsold come back, average last player" : "Queue: players in pool order"}</p>
                     </div>
                     <Badge tone={STATUS_TONE[a.status] ?? "neutral"}>{a.status === "live" && <LiveDot />}{label(a.status)}</Badge>
                   </div>

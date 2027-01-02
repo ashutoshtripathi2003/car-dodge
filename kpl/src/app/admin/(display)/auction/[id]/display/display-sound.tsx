@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/components/ui/cn";
-import type { DisplaySounds, SoundSlot } from "@/lib/display-sounds";
+import type { DisplaySounds } from "@/lib/display-sounds";
 import { loadSamples, type Samples } from "./sound-samples";
 
 const KEY = "kpl-display-sound";
@@ -22,15 +22,12 @@ function writeWanted(on: boolean) {
 const MUSIC_VOLUME = 0.55;
 const MUSIC_DUCKED = 0.15;
 
-/** What the garage scene needs to play sound. */
+/** What the SOLD moment needs to play sound. */
 export type SceneSound = {
-  /** For the built-in sounds. */
   ctx: AudioContext;
-  /** Uploaded recordings, ready to play. A slot without one uses the built-in sound. */
-  clips: Partial<Record<Exclude<SoundSlot, "music">, HTMLAudioElement>>;
-  /** Real recordings bundled with the site, once loaded. */
+  /** Recordings bundled with the site, once loaded. */
   samples: Samples;
-  /** Turn the background music down while the scene plays. */
+  /** Turn the background music down while the gavel plays. */
   duck: (on: boolean) => void;
 };
 
@@ -53,8 +50,7 @@ export function fadeTo(el: HTMLAudioElement, level: number, ms = 400, then?: () 
  * click (the sound button, Full screen, or anywhere on the page) and the
  * choice is remembered on this computer.
  *
- * `urls` are the recordings uploaded in Settings: background music, and clips
- * for parts of the garage scene.
+ * `urls` are the recordings uploaded in Settings: background music.
  */
 export function useDisplaySound(urls: DisplaySounds) {
   const wanted = useSyncExternalStore(subscribe, readWanted, () => true);
@@ -93,20 +89,7 @@ export function useDisplaySound(urls: DisplaySounds) {
     unlock();
   }, [on, unlock]);
 
-  // The uploaded garage clips, loaded once sound is on.
-  const { truck, horn, stamp, shutter_up, shutter_down, music: musicUrl } = urls;
-  const clips = useMemo(() => {
-    const out: SceneSound["clips"] = {};
-    if (!on) return out; // Also keeps this off the server: sound is never on there.
-    for (const [k, u] of Object.entries({ truck, horn, stamp, shutter_up, shutter_down })) {
-      if (!u) continue;
-      const el = new Audio(u);
-      el.preload = "auto";
-      out[k as keyof SceneSound["clips"]] = el;
-    }
-    return out;
-  }, [on, truck, horn, stamp, shutter_up, shutter_down]);
-  useEffect(() => () => Object.values(clips).forEach((el) => el.pause()), [clips]);
+  const musicUrl = urls.music;
 
   // Background music: loops while sound is on.
   const music = useRef<HTMLAudioElement | null>(null);
@@ -144,7 +127,7 @@ export function useDisplaySound(urls: DisplaySounds) {
     return () => { live = false; };
   }, [audio]);
 
-  const scene = useMemo<SceneSound | null>(() => (on && audio ? { ctx: audio, clips, samples, duck } : null), [on, audio, clips, samples, duck]);
+  const scene = useMemo<SceneSound | null>(() => (on && audio ? { ctx: audio, samples, duck } : null), [on, audio, samples, duck]);
   return { scene, on, toggle, hasMusic: Boolean(musicUrl) };
 }
 

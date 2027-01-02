@@ -104,7 +104,7 @@ test("run an auction from pool to sale, with the big screen and reports", async 
   }
 });
 
-test("category draw: chits, the garage and the last player at the average price", async ({ page, context }) => {
+test("category draw: chits, an unsold player and the last player at the average price", async ({ page, context }) => {
   const run = runId();
   const letters = runTag();
   const tag = run.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(-4).padStart(4, "X");
@@ -169,17 +169,17 @@ test("category draw: chits, the garage and the last player at the average price"
   await expect(screen.getByRole("heading", { name: category })).toBeVisible({ timeout: 10_000 });
   await expect(screen.getByText(`Draw Pacer ${letters}`)).toBeVisible();
 
-  // First chit: nobody bids, so the player goes to the garage.
+  // First chit: nobody bids, so the player is unsold.
   await page.getByRole("button", { name: "Draw a chit" }).click();
   await expect(page.getByText("Awaiting opening bid")).toBeVisible();
   await expect(screen.getByRole("status", { name: /^Chit drawn: Draw / })).toBeVisible({ timeout: 10_000 });
   const first = (await page.locator("h2").first().textContent())!;
-  await page.getByRole("button", { name: "Send to garage" }).click();
-  await dialog(page).getByRole("button", { name: "Send to garage" }).click();
-  expect(await nextToast(page)).toContain("garage");
-  // The big screen plays the garage truck scene for that player, then shows the board again.
-  await expect(screen.getByRole("status", { name: `${first}: no bid, sent to the garage` })).toBeVisible({ timeout: 10_000 });
-  await expect(screen.getByText("GARAGE", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Unsold", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Mark unsold" }).click();
+  expect(await nextToast(page)).toContain("Marked unsold");
+  // The big screen shows UNSOLD for that player; on the board they are marked UNSOLD.
+  await expect(screen.getByRole("status").getByText("UNSOLD", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(screen.getByText("UNSOLD", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
 
   // Second chit: the first team buys at the base price.
   await page.getByRole("button", { name: "Draw a chit" }).click();
@@ -191,7 +191,7 @@ test("category draw: chits, the garage and the last player at the average price"
   await dialog(page).getByRole("button", { name: /^Sell for/ }).click();
   expect(await nextToast(page)).toContain(`SOLD to ${teams[0][0]}`);
 
-  // One player and one team left: the garage player goes at the average price.
+  // One player and one team left: the unsold player goes at the average price.
   const give = page.getByRole("button", { name: `Give to ${teams[1][0]} for ₹300` });
   await expect(give).toBeVisible();
   await expect(page.getByRole("button", { name: "Draw a chit" })).toHaveCount(0);
