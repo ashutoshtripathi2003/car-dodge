@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Crown, Maximize } from "lucide-react";
 import { KplCrest } from "@/components/brand/logo";
@@ -11,11 +11,14 @@ import { formatMoney, initials } from "@/lib/format";
 import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
 import { GarageRun } from "./garage-run";
-import { SoundButton, useDisplaySound } from "./display-sound";
+import { SoundButton, useDisplaySound, type SceneSound } from "./display-sound";
+import { scheduleSoldSound } from "./garage-sound";
 import type { DisplaySounds } from "@/lib/display-sounds";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
 const SPLASH_MS = 9000;
+/** A garage scene can still start this long after the decision (a slow connection), and then plays in full. */
+const GARAGE_WINDOW_MS = 20000;
 /** How long the chit-draw reveal plays before the player spotlight. */
 const DRAW_MS = 4200;
 /** How long the new-record burst holds the stage. */
@@ -30,10 +33,16 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
   const last = state?.last_closed ?? null;
   // Show the SOLD / UNSOLD moment for a few seconds after a lot closes,
   // unless the next player is already on the block.
-  const splash = last && !cur && now > 0 && serverNow() - new Date(last.closed_at).getTime() < SPLASH_MS ? last : null;
   const draw = state?.auction.format === "category_draw";
   // With reduced motion, a garage player gets the still GARAGE card instead of the truck.
   const reduceMotion = useReducedMotion();
+  // The garage truck scene always plays to its end, however late the screen
+  // heard about the decision: it closes itself when it is done.
+  const garage = Boolean(last && draw && last.status === "unsold" && !reduceMotion);
+  const [garageDone, setGarageDone] = useState<string | null>(null);
+  const lastKey = last ? `${last.lot_id}:${last.closed_at}` : null;
+  const splashMs = garage ? GARAGE_WINDOW_MS : SPLASH_MS;
+  const splash = last && !cur && now > 0 && !(garage && garageDone === lastKey) && serverNow() - new Date(last.closed_at).getTime() < splashMs ? last : null;
   const sound = useDisplaySound(sounds);
   const board = state?.board ?? null;
   // Play the chit draw when the player on the block was just drawn.
@@ -72,7 +81,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
               <StatusPill status={state.auction.status} />
             </>
           )}
-          {(draw || sound.hasMusic) && <SoundButton on={sound.on} onToggle={sound.toggle} />}
+          {<SoundButton on={sound.on} onToggle={sound.toggle} />}
           <FullscreenButton />
         </div>
       </header>
@@ -91,10 +100,10 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds
 
       {state && <PurseStrip state={state} sym={sym} />}
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
-      <AnimatePresence>{splash && draw && splash.status === "unsold" && !reduceMotion ? (
-        <GarageRun key={`garage:${splash.lot_id}:${splash.closed_at}`} name={splash.player.full_name} photoPath={splash.player.photo_path}
+      <AnimatePresence>{splash && garage ? (
+        <GarageRun key={`garage:${splash.lot_id}:${splash.closed_at}`} onDone={() => setGarageDone(`${splash.lot_id}:${splash.closed_at}`)} name={splash.player.full_name} photoPath={splash.player.photo_path}
           category={board?.category.id === splash.category_id ? board?.category.name : undefined} sound={sound.scene} />
-      ) : splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
+      ) : splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1} sound={sound.scene}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
       <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>
       <AnimatePresence>{drawing && board && cur && <ChitDraw key={drawing.id} board={board} pickedLot={cur.lot.id} pickedName={cur.player.full_name} garage={drawing.data.garage === true} />}</AnimatePresence>
@@ -296,9 +305,10 @@ function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
   );
 }
 
-function Splash({ last, sym, draw, category, logoUrl, topSale }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean }) {
+function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean; sound?: SceneSound | null }) {
   const reduce = useReducedMotion();
   const sold = last.status === "sold";
+  useSoldSound(sold ? sound : null, topSale);
   const url = usePlayerPhoto(last.player.photo_path);
   return (
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
@@ -334,6 +344,38 @@ function Splash({ last, sym, draw, category, logoUrl, topSale }: { last: NonNull
       </div>
     </motion.div>
   );
+}
+
+/**
+ * The gavel, cash register, popper and applause when a player is sold. Starts
+ * once when the SOLD card appears, a little late if the recordings were still
+ * loading, and fades out if the card closes first.
+ */
+function useSoldSound(sound: SceneSound | null | undefined, big: boolean) {
+  const latest = useRef(sound);
+  useEffect(() => { latest.current = sound; });
+  const on = Boolean(sound);
+  const ready = Boolean(sound?.samples.gavel);
+  const master = useRef<GainNode | null>(null);
+  useEffect(() => {
+    if (!on || master.current) return;
+    // On the first sale after sound is turned on, give the recordings a moment to load.
+    const t = window.setTimeout(() => {
+      const cur = latest.current;
+      if (!cur || master.current) return;
+      cur.duck(true);
+      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples, big);
+    }, ready ? 0 : 700);
+    return () => window.clearTimeout(t);
+  }, [on, ready, big]);
+  // Fade out if the SOLD card closes while the applause is still going.
+  useEffect(() => () => {
+    const m = master.current, cur = latest.current;
+    if (!m) return;
+    if (cur) m.gain.setTargetAtTime(0, cur.ctx.currentTime, 0.25);
+    window.setTimeout(() => m.disconnect(), 1500);
+    cur?.duck(false);
+  }, []);
 }
 
 function FullscreenButton() {

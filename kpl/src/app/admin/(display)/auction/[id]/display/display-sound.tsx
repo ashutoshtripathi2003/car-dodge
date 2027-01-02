@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import type { DisplaySounds, SoundSlot } from "@/lib/display-sounds";
+import { loadSamples, type Samples } from "./sound-samples";
 
 const KEY = "kpl-display-sound";
 const listeners = new Set<() => void>();
@@ -27,6 +28,8 @@ export type SceneSound = {
   ctx: AudioContext;
   /** Uploaded recordings, ready to play. A slot without one uses the built-in sound. */
   clips: Partial<Record<Exclude<SoundSlot, "music">, HTMLAudioElement>>;
+  /** Real recordings bundled with the site, once loaded. */
+  samples: Samples;
   /** Turn the background music down while the scene plays. */
   duck: (on: boolean) => void;
 };
@@ -132,7 +135,16 @@ export function useDisplaySound(urls: DisplaySounds) {
     stopFade.current = fadeTo(el, down ? MUSIC_DUCKED : MUSIC_VOLUME, down ? 300 : 1200);
   }, []);
 
-  const scene = useMemo<SceneSound | null>(() => (on && audio ? { ctx: audio, clips, duck } : null), [on, audio, clips, duck]);
+  // The bundled recordings, loaded once sound is on.
+  const [samples, setSamples] = useState<Samples>({});
+  useEffect(() => {
+    if (!audio) return;
+    let live = true;
+    loadSamples(audio).then((s) => { if (live) setSamples(s); });
+    return () => { live = false; };
+  }, [audio]);
+
+  const scene = useMemo<SceneSound | null>(() => (on && audio ? { ctx: audio, clips, samples, duck } : null), [on, audio, clips, samples, duck]);
   return { scene, on, toggle, hasMusic: Boolean(musicUrl) };
 }
 
