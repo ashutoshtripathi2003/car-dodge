@@ -177,6 +177,8 @@ test("category draw: chits, the garage and the last player at the average price"
   await page.getByRole("button", { name: "Send to garage" }).click();
   await dialog(page).getByRole("button", { name: "Send to garage" }).click();
   expect(await nextToast(page)).toContain("garage");
+  // The big screen plays the garage truck scene for that player, then shows the board again.
+  await expect(screen.getByRole("status", { name: `${first}: no bid, sent to the garage` })).toBeVisible({ timeout: 10_000 });
   await expect(screen.getByText("GARAGE", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
 
   // Second chit: the first team buys at the base price.
