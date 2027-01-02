@@ -207,10 +207,12 @@ export function GarageRun({ name, photoPath, category, sound, onDone }: { name: 
 
         {/* Parked. */}
         <p
-          className="absolute whitespace-nowrap rounded-full bg-danger px-[1.4vw] py-[0.6vh] font-display text-[2.8vh] font-black text-paper opacity-0"
-          style={{ left: `${DOOR_L + DOOR_W / 2}%`, bottom: "85%", animation: "kpl-g-pill 0.45s ease-out 7.45s forwards" }}
+          className="absolute flex max-w-[44%] items-center gap-[0.8vw] whitespace-nowrap rounded-[1.2vh] border-[0.3vh] border-white/80 bg-[#1d4ed8] py-[0.7vh] pl-[0.5vw] pr-[1.2vw] font-display text-[3vh] font-black text-paper opacity-0 shadow-[0_0.8vh_2vh_rgba(0,0,0,0.5)]"
+          style={{ left: `${DOOR_L + DOOR_W / 2 - 4}%`, bottom: "84%", animation: "kpl-g-pill 0.45s ease-out 7.45s forwards" }}
         >
-          In the garage
+          {/* A parking sign. */}
+          <span aria-hidden className="grid size-[4.4vh] shrink-0 place-items-center rounded-[0.8vh] bg-white text-[3.4vh] leading-none text-[#1d4ed8]">P</span>
+          <span className="truncate">{name} is parked</span>
         </p>
         </div>
         </div>

@@ -350,11 +350,11 @@ export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: n
 }
 
 /**
- * The SOLD moment: the auctioneer's gavel with a deep boom under it, the
- * cash register, a party popper with the confetti, and the crowd applauding.
- * A record sale gets a longer round of applause. Returns the master gain.
+ * The SOLD moment: the auctioneer's gavel with a deep boom under it, then a
+ * voice saying "Sold!". The voice is for a real sale only: a player given to
+ * a team at the average price gets the gavel alone. Returns the master gain.
  */
-export function scheduleSoldSound(ctx: BaseAudioContext, out: AudioNode, t0: number, samples: Samples, big = false, volume = 0.85) {
+export function scheduleSoldSound(ctx: BaseAudioContext, out: AudioNode, t0: number, samples: Samples, voice = true, volume = 0.9) {
   const master = ctx.createGain();
   master.gain.value = volume;
   const comp = ctx.createDynamicsCompressor();
@@ -364,15 +364,7 @@ export function scheduleSoldSound(ctx: BaseAudioContext, out: AudioNode, t0: num
   const bang = t0 + 0.2; // as the SOLD stamp lands
   if (!playSample(ctx, master, samples.gavel, bang, 1)) stamp(ctx, master, bang);
   boom(ctx, master, bang);
-  playSample(ctx, master, samples.popper, t0 + 0.05, 0.6);
-  playSample(ctx, master, samples.register, t0 + 0.55, 0.75);
-  const clap = playSample(ctx, master, samples.applause, t0 + 0.35, big ? 0.75 : 0.55);
-  if (clap && !big) {
-    // A shorter round for an ordinary sale.
-    clap.gain.setValueAtTime(0.55, t0 + 3.4);
-    clap.gain.linearRampToValueAtTime(0.0001, t0 + 5);
-  }
-  if (big) playSample(ctx, master, samples.popper, t0 + 0.9, 0.5, 0.85);
+  if (voice) playSample(ctx, master, samples.soldVoice, bang + 0.45, 1);
   return master;
 }
 
