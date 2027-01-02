@@ -287,7 +287,10 @@ function clang(ctx: BaseAudioContext, out: AudioNode, at: number) {
  * Schedule the whole scene's sound on `out`, starting at context time `t0`.
  * Returns the master gain: disconnect it to silence the scene early.
  */
-export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: number, volume = 0.8) {
+/** Parts of the built-in sound that an uploaded recording can replace. */
+export type GaragePart = "truck" | "horn" | "stamp" | "shutter_up" | "shutter_down";
+
+export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: number, volume = 0.8, skip: ReadonlySet<GaragePart> = new Set()) {
   const master = ctx.createGain();
   master.gain.value = volume;
   // Keep the loudest moments from clipping.
@@ -296,14 +299,16 @@ export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: n
   comp.ratio.value = 4;
   master.connect(comp).connect(out);
   const c = GARAGE_CUES;
-  engine(ctx, master, t0);
+  if (!skip.has("truck")) engine(ctx, master, t0);
   pop(ctx, master, t0 + c.pop);
-  horn(ctx, master, t0 + c.horn);
-  stamp(ctx, master, t0 + c.stamp);
+  if (!skip.has("horn")) horn(ctx, master, t0 + c.horn);
+  if (!skip.has("stamp")) stamp(ctx, master, t0 + c.stamp);
   whoosh(ctx, master, t0 + c.fly[0], t0 + c.fly[1]);
   clunk(ctx, master, t0 + c.land);
-  shutter(ctx, master, t0 + c.shutterUp[0], t0 + c.shutterUp[1], true);
-  shutter(ctx, master, t0 + c.shutterDown[0], t0 + c.shutterDown[1], false);
-  clang(ctx, master, t0 + c.clang);
+  if (!skip.has("shutter_up")) shutter(ctx, master, t0 + c.shutterUp[0], t0 + c.shutterUp[1], true);
+  if (!skip.has("shutter_down")) {
+    shutter(ctx, master, t0 + c.shutterDown[0], t0 + c.shutterDown[1], false);
+    clang(ctx, master, t0 + c.clang);
+  }
   return master;
 }

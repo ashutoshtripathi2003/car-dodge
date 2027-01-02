@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { initials } from "@/lib/format";
 import { usePlayerPhoto } from "@/components/admin/auction/live";
-import { scheduleGarageSound } from "./garage-sound";
+import { scheduleGarageSound, type GaragePart } from "./garage-sound";
+import { fadeTo, type SceneSound } from "./display-sound";
+import { SOUND_CUE_S } from "@/lib/display-sounds";
 
 /**
  * The big-screen moment when a player goes to the garage (no bid):
@@ -47,17 +49,36 @@ const POP_SCALE = 1.9;
 const POP_L = 50 - CARD_W / 2;
 const POP_B = 52 - CARD_H / 2;
 
-export function GarageRun({ name, photoPath, category, audio }: { name: string; photoPath: string | null; category?: string; audio?: AudioContext | null }) {
+export function GarageRun({ name, photoPath, category, sound }: { name: string; photoPath: string | null; category?: string; sound?: SceneSound | null }) {
   const url = usePlayerPhoto(photoPath);
-  // The engine, horn, stamp and shutter sounds, in step with the scene. Stops if the scene ends early.
+  // The engine, horn, stamp and shutter sounds, in step with the scene. Uploaded
+  // recordings play in place of the built-in ones. Everything stops if the scene ends early.
   useEffect(() => {
-    if (!audio) return;
-    const master = scheduleGarageSound(audio, audio.destination, audio.currentTime + 0.02);
+    if (!sound) return;
+    const { ctx, clips, duck } = sound;
+    duck(true);
+    const parts = Object.entries(clips) as [GaragePart, HTMLAudioElement][];
+    const master = scheduleGarageSound(ctx, ctx.destination, ctx.currentTime + 0.02, 0.8, new Set(parts.map(([k]) => k)));
+    const timers: number[] = [];
+    for (const [part, el] of parts) {
+      timers.push(window.setTimeout(() => {
+        el.currentTime = 0;
+        el.volume = 1;
+        el.play().catch(() => {});
+      }, SOUND_CUE_S[part] * 1000));
+    }
+    // The truck recording fades out once the truck is inside.
+    if (clips.truck) timers.push(window.setTimeout(() => fadeTo(clips.truck!, 0, 600, () => clips.truck!.pause()), 6900));
+    // Nothing runs past the end of the scene.
+    timers.push(window.setTimeout(() => parts.forEach(([, el]) => fadeTo(el, 0, 400, () => el.pause())), (GARAGE_RUN_S - 0.4) * 1000));
     return () => {
-      master.gain.setTargetAtTime(0, audio.currentTime, 0.05);
-      setTimeout(() => master.disconnect(), 300);
+      timers.forEach((t) => window.clearTimeout(t));
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      window.setTimeout(() => master.disconnect(), 300);
+      parts.forEach(([, el]) => { if (!el.paused) fadeTo(el, 0, 250, () => el.pause()); });
+      duck(false);
     };
-  }, [audio]);
+  }, [sound]);
   return (
     <motion.div
       className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-ink"

@@ -22,7 +22,7 @@ import { prepareMediaUpload } from "@/app/admin/(console)/upload-actions";
  */
 export async function uploadPublicMedia(folder: MediaFolder, original: File, accept = ["image/jpeg", "image/png", "image/webp"]) {
   if (!accept.includes(original.type)) throw new Error("This file type isn't supported here.");
-  const max = original.type === "video/mp4" ? 50 : 8;
+  const max = original.type === "video/mp4" ? 50 : original.type.startsWith("audio/") ? 15 : 8;
   if (original.size > max * 1024 * 1024) throw new Error(`Choose a file smaller than ${max} MB.`);
   const photo = original.type === "image/jpeg" || folder === "gallery" || folder === "news";
   const file = photo ? await shrinkImage(original, { maxSide: 2000 }) : original;

@@ -5,6 +5,7 @@ import { PageHeader, Panel, PanelHeader } from "@/components/ui/misc";
 import { isoToIstLocal } from "@/lib/format";
 import { WebsiteForm, RulesForm, AuctionRulesForm, SecurityForm } from "./forms";
 import { StoragePanel } from "./storage-panel";
+import { SoundsForm } from "./sounds-form";
 import { r2Summary } from "@/lib/r2";
 import { SITE_URL } from "@/lib/env";
 
@@ -51,6 +52,10 @@ export default async function SettingsPage() {
                 lot_timer_seconds: String(a.lot_timer_seconds), bid_timer_seconds: String(a.bid_timer_seconds), block_bids_after_timer: a.block_bids_after_timer,
                 allow_jump_bids: a.allow_jump_bids, reserve_per_open_slot: String(a.reserve_per_open_slot),
               }} /></div>
+            </Panel>
+            <Panel>
+              <PanelHeader title="Big screen sounds" description="Upload real recordings and music for the auction big screen. MP3 or M4A, up to 15 MB each. Empty slots use the built-in sounds." />
+              <SoundsForm initial={a.display_sounds ?? {}} />
             </Panel>
             <Panel>
               <PanelHeader title="File storage" description="Where player photos, documents and website media are saved." />

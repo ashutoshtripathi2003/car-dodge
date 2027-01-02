@@ -86,3 +86,16 @@ export async function saveSecurity(input: unknown) {
     return { ok: true as const, message: "Security settings saved." };
   }, { revalidate: ["/admin/settings"] });
 }
+
+const soundPath = z.string().regex(mediaPathPattern("sounds", "mp3|m4a|aac|ogg|wav|webm"));
+const displaySoundsSchema = z.object({
+  music: soundPath, truck: soundPath, horn: soundPath, stamp: soundPath, shutter_up: soundPath, shutter_down: soundPath,
+}).partial().strict();
+
+export async function saveDisplaySounds(input: unknown) {
+  return adminAction("manage_settings", async ({ supabase }) => {
+    const sounds = displaySoundsSchema.parse(input);
+    must(await supabase.from("auction_settings").update({ display_sounds: sounds }).eq("id", true).select("id").single());
+    return { ok: true as const, message: "Big screen sounds saved. Reload the big screen to use them." };
+  }, { revalidate: ["/admin/settings"] });
+}
