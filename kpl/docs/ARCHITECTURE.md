@@ -80,20 +80,16 @@ one database that every module reads from and writes to.
   server and never stored. Payment screenshots sit in the private
   `player-documents` bucket; a Super Admin can delete them once the payment
   is checked (`delete_payment_screenshots`), and the server removes the files.
-* **Big screen sounds.** `auction_settings.display_sounds` maps slots (music,
-  truck, horn, stamp, shutter_up, shutter_down) to files in `public-media`
-  under `sounds/`. Only `manage_settings` can change it (row policy), and a
-  check constraint (`valid_display_sounds`) refuses unknown slots, other
-  folders and non-audio extensions. These are not private files: they are
-  sound effects and music. The display plays uploaded clips in place of the
-  built-in Web Audio sounds and lowers the music during the garage scene.
-* **Built-in big screen sounds.** With nothing uploaded, the display uses
-  sounds bundled in `public/sounds/`: for SOLD, a gavel and a "Sold!" voice
-  (the voice only for a real sale, not a player given at the average price);
-  for the garage truck, engine start, tyre skid, horn, stamp and metal clang, with Web Audio synthesis layered in and
-  as the fallback if a file fails to load. Sources are in
-  `public/sounds/CREDITS.md`. The garage scene's lights and smoke are timed CSS
-  animations, and the scene hands back to the board when it has played.
+* **Big screen sound.** When a player is sold, the display plays a gavel
+  (`public/sounds/sold-gavel.mp3`, CC0; see `public/sounds/CREDITS.md`) with a
+  Web Audio boom under it. An unsold player gets the UNSOLD card and no sound.
+  Optional background music can be uploaded in Settings:
+  `auction_settings.display_sounds` maps the `music` slot to a file in
+  `public-media` under `sounds/`. Only `manage_settings` can change it (row
+  policy), and a check constraint (`valid_display_sounds`) refuses unknown
+  slots, other folders and non-audio extensions. Older slots from the removed
+  garage scene (truck, horn, stamp, shutter_up, shutter_down) are still
+  accepted by the constraint but no longer played.
 * **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
   trigger on `teams` under an advisory lock.
 * **Status checks** need Registration ID **and** flat number; responses reveal

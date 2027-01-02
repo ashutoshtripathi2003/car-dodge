@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban, Shuffle, Warehouse, UserCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gavel, Minus, MonitorPlay, Pause, Play, Plus, RotateCcw, Square, Timer, Undo2, UserX, Ban, Shuffle, UserCheck } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge, LiveDot } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm";
@@ -140,7 +140,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button size="lg" disabled={busy || !leader} onClick={() => setPending({ kind: "sell" })}><Gavel className="size-5" aria-hidden /> {leader ? `Sell to ${leader.name} for ${formatMoney(lot.current_bid, sym)}` : "Sell"}</Button>
-                  <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}>{draw ? <><Warehouse className="size-4" aria-hidden /> Send to garage</> : <><UserX className="size-4" aria-hidden /> Unsold</>}</Button>
+                  <Button variant="subtle" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "unsold" })}><UserX className="size-4" aria-hidden /> Unsold</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid === null} onClick={() => setPending({ kind: "undo" })}><Undo2 className="size-4" aria-hidden /> Undo last bid</Button>
                   <Button variant="ghost" disabled={busy || !live} onClick={() => send({ cmd: "reset_timer", auction: auctionId }, "Clock restarted.")}><Timer className="size-4" aria-hidden /> Restart clock</Button>
                   <Button variant="ghost" disabled={busy || lot.current_bid !== null} onClick={() => setPending({ kind: "withdraw" })}><Ban className="size-4" aria-hidden /> Withdraw</Button>
@@ -260,9 +260,9 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
           onConfirm={() => send({ cmd: "sell", lot: lot.id, amount: lot.current_bid!, team: leader.id }, `SOLD to ${leader.name}.`, () => setPending(null))} />
       )}
       {pending?.kind === "unsold" && lot && (draw ? (
-        <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" confirmLabel="Send to garage" title={`Send ${cur!.player.full_name} to the garage?`}
+        <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" confirmLabel="Mark unsold" title={`Mark ${cur!.player.full_name} unsold?`}
           description="Nobody bid. They come back for another round after the rest of this category has been drawn."
-          onConfirm={() => send({ cmd: "unsold", lot: lot.id }, "Sent to the garage.", () => setPending(null))} />
+          onConfirm={() => send({ cmd: "unsold", lot: lot.id }, "Marked unsold.", () => setPending(null))} />
       ) : (
         <ConfirmDialog open onClose={() => setPending(null)} busy={busy} tone="danger" confirmLabel="Mark unsold" title={`Mark ${cur!.player.full_name} unsold?`}
           description="They can be brought back later from the unsold list."
@@ -281,7 +281,7 @@ export function ControlRoom({ auctionId, name, canManagePool, oneEachIds = [] }:
       {pending?.kind === "assign" && board && (
         <AssignDialog key={pending.lot.id} sym={sym} busy={busy} onClose={() => setPending(null)} requireReason
           title={`Assign ${pending.lot.player.full_name} without bidding?`}
-          description="Use this only when the room agrees a team takes this player without an auction, for example a garage player nobody will bid on."
+          description="Use this only when the room agrees a team takes this player without an auction, for example an unsold player nobody will bid on."
           teams={board.open_teams} price={board.average ?? pending.lot.base_price} confirmLabel="Assign player"
           onConfirm={(team, price, reason) => send({ cmd: "assign", lot: pending.lot.id, team, price, reason }, "Player assigned.", () => setPending(null))} />
       )}
@@ -465,11 +465,11 @@ function DrawSpotlight({ state, sym, busy, onDraw, onGiveLast }: { state: RoomSt
         </>
       ) : (
         <>
-          <p className="font-display text-3xl">{bowl ? `${bowl} chit${bowl === 1 ? "" : "s"} in the bowl` : `Garage round: ${garage} player${garage === 1 ? "" : "s"}`}</p>
+          <p className="font-display text-3xl">{bowl ? `${bowl} chit${bowl === 1 ? "" : "s"} in the bowl` : `Unsold round: ${garage} player${garage === 1 ? "" : "s"}`}</p>
           <p className="max-w-md text-sm text-steel">
-            {bowl ? `Draw a chit to bring a ${board.category.name} player to the block.${garage ? ` ${garage} in the garage come back after the bowl is empty.` : ""}` : "Everyone unsold comes back. Draw a chit to auction them again."}
+            {bowl ? `Draw a chit to bring a ${board.category.name} player to the block.${garage ? ` ${garage} unsold come back after the bowl is empty.` : ""}` : "Everyone unsold comes back. Draw a chit to auction them again."}
           </p>
-          <Button size="lg" variant="gold" disabled={busy || s !== "live"} onClick={onDraw}><Shuffle className="size-5" aria-hidden /> {bowl ? "Draw a chit" : "Draw from the garage"}</Button>
+          <Button size="lg" variant="gold" disabled={busy || s !== "live"} onClick={onDraw}><Shuffle className="size-5" aria-hidden /> {bowl ? "Draw a chit" : "Draw from the unsold"}</Button>
           {s === "paused" && <p className="text-sm text-gold">Resume the auction to draw.</p>}
         </>
       )}
@@ -481,7 +481,7 @@ const BOARD_STATUS: Record<BoardLot["status"], { text: string; tone: "info" | "e
   queued: { text: "In the bowl", tone: "info" },
   live: { text: "On the block", tone: "ember" },
   sold: { text: "Sold", tone: "success" },
-  unsold: { text: "Garage", tone: "danger" },
+  unsold: { text: "Unsold", tone: "danger" },
 };
 
 function BoardPanel({ board, sym, disabled, onAssign }: { board: RoomBoard | null; sym: string; disabled: boolean; onAssign: (l: BoardLot) => void }) {

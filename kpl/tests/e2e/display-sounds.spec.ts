@@ -12,16 +12,16 @@ function wav(): Buffer {
 
 const row = (page: Page, label: string) => page.locator("div.flex-col", { has: page.getByText(label, { exact: true }) }).last();
 
-test("the owner uploads and removes big screen sounds", async ({ page }) => {
+test("the owner uploads and removes big screen music", async ({ page }) => {
   test.skip(!hasAdmin, "Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD (a Super Admin) to run");
   await signIn(page);
   await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { name: "Big screen sounds" })).toBeVisible();
 
-  // Upload a horn recording: it is saved at once and can be played back.
-  const horn = row(page, "Truck horn");
-  await expect(horn.getByText("Empty: the built-in sound plays.")).toBeVisible();
-  await horn.locator('input[type="file"]').setInputFiles({ name: "horn.wav", mimeType: "audio/x-wav", buffer: wav() });
+  // Upload music: it is saved at once and can be played back.
+  const horn = row(page, "Background music");
+  await expect(horn.getByText("Empty: no music plays.")).toBeVisible();
+  await horn.locator('input[type="file"]').setInputFiles({ name: "music.wav", mimeType: "audio/x-wav", buffer: wav() });
   expect(await nextToast(page)).toContain("Big screen sounds saved");
   await expect(horn.getByText("Your recording is used.")).toBeVisible();
   const src = await horn.locator("audio").getAttribute("src");
@@ -30,13 +30,13 @@ test("the owner uploads and removes big screen sounds", async ({ page }) => {
   expect(file.ok()).toBe(true);
 
   // A file that is not sound is refused, and nothing changes.
-  await row(page, "Shutter opening").locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await horn.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   expect(await nextToast(page)).toContain("Choose an MP3");
 
   // The setting survives a reload; then the owner removes it again.
   await page.reload();
-  await expect(row(page, "Truck horn").getByText("Your recording is used.")).toBeVisible();
-  await page.getByRole("button", { name: "Remove Truck horn" }).click();
+  await expect(row(page, "Background music").getByText("Your recording is used.")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Background music" }).click();
   expect(await nextToast(page)).toContain("Big screen sounds saved");
-  await expect(row(page, "Truck horn").getByText("Empty: the built-in sound plays.")).toBeVisible();
+  await expect(row(page, "Background music").getByText("Empty: no music plays.")).toBeVisible();
 });

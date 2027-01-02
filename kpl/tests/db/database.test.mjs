@@ -74,11 +74,12 @@ async function approvedEligiblePlayer(extra = {}) {
 
 async function makeTeam(name, purse = 100000, extra = {}) {
   return asSuper(async (c) => {
-    const short = name.replace(/[^A-Z]/g, '').slice(0, 4) || 'TM';
+    // Two letters from the name and three random ones, so runs on the same database do not collide.
+    const short = (name.replace(/[^A-Z]/g, '').slice(0, 2) || 'TM').padEnd(2, 'X');
     const { rows } = await c.query(
       `insert into public.teams (name, short_name, slug, initial_purse, max_squad_size)
        values ($1, $2, $3, $4, $5) returning id`,
-      [name, short + Math.floor(Math.random() * 9), name.toLowerCase().replace(/\s+/g, '-') + '-' + counter++, purse, extra.max_squad_size ?? null],
+      [name, short + Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, '0'), name.toLowerCase().replace(/\s+/g, '-') + '-' + counter++, purse, extra.max_squad_size ?? null],
     );
     return rows[0].id;
   });

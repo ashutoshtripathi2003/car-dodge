@@ -1,16 +1,10 @@
 /**
  * Real recordings bundled with the site (public/sounds: see
  * public/sounds/CREDITS.md). Loaded once per audio context, then scheduled
- * precisely with the Web Audio API alongside the built-in sounds.
+ * precisely with the Web Audio API.
  */
 export const SAMPLE_FILES = {
   gavel: "/sounds/sold-gavel.mp3",
-  soldVoice: "/sounds/sold-voice.mp3",
-  engineStart: "/sounds/garage-engine-start.mp3",
-  skid: "/sounds/garage-skid.mp3",
-  horn: "/sounds/garage-horn.mp3",
-  stamp: "/sounds/garage-stamp.mp3",
-  clang: "/sounds/garage-clang.mp3",
 } as const;
 
 export type SampleName = keyof typeof SAMPLE_FILES;

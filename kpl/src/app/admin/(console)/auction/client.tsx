@@ -15,7 +15,7 @@ const FORMATS = [
   {
     value: "category_draw",
     title: "Category draw (KPL format)",
-    text: "Put a category on the board and draw chits. Players with no bids go to the garage and come back later. Each team takes one player per category, and the last player goes to the last team at the average price.",
+    text: "Put a category on the board and draw chits. Players with no bids are unsold and come back later. Each team takes one player per category, and the last player goes to the last team at the average price.",
   },
   { value: "queue", title: "Queue", text: "Players come up one after another in pool order." },
 ] as const;

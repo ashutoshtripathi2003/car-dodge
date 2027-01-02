@@ -1,20 +1,11 @@
 /** Sound files the big screen can play, set in Admin → Settings → Big screen sounds. */
 export const SOUND_SLOTS = [
-  { key: "music", label: "Background music", hint: "Plays on a loop while the big screen is open, quieter during the garage scene." },
-  { key: "truck", label: "Truck engine", hint: "Starts when the truck drives in. Plays for up to 7 seconds." },
-  { key: "horn", label: "Truck horn", hint: "When the truck stops, at 1.6 seconds." },
-  { key: "stamp", label: "Garage stamp", hint: "When the GARAGE stamp hits the photo, at 2 seconds." },
-  { key: "shutter_up", label: "Shutter opening", hint: "When the garage shutter rolls up, at 4 seconds." },
-  { key: "shutter_down", label: "Shutter closing", hint: "When the shutter rolls down, at 6.5 seconds." },
+  { key: "music", label: "Background music", hint: "Plays on a loop while the big screen is open, quieter when a player is sold." },
 ] as const;
 
 export type SoundSlot = (typeof SOUND_SLOTS)[number]["key"];
-export type DisplaySounds = Partial<Record<SoundSlot, string>>;
-
-/** Seconds into the garage scene at which each uploaded clip starts. */
-export const SOUND_CUE_S: Record<Exclude<SoundSlot, "music">, number> = {
-  truck: 0.05, horn: 1.6, stamp: 2.05, shutter_up: 4.0, shutter_down: 6.55,
-};
+/** Saved settings can still hold older slots (truck, horn, ...): they are kept but no longer played. */
+export type DisplaySounds = Partial<Record<string, string>>;
 
 /** Audio files accepted for upload, by type, with the extension they are stored under. */
 export const AUDIO_TYPES: Record<string, string> = {
