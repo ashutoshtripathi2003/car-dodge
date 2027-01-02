@@ -21,6 +21,7 @@ export const GARAGE_CUES = {
   driveInside: [5.0, 6.5],
   shutterDown: [6.55, 7.4],
   clang: 7.4,
+  padlock: 7.82,
 } as const;
 
 /** White noise, made once per context. */
@@ -173,6 +174,21 @@ function pop(ctx: BaseAudioContext, out: AudioNode, at: number) {
   o.connect(g).connect(out);
   o.start(at);
   o.stop(at + 0.2);
+}
+
+/** The padlock snapping shut on the door: two quick metal clicks. */
+function padlock(ctx: BaseAudioContext, out: AudioNode, at: number) {
+  for (const [dt, peak] of [[0, 0.5], [0.07, 0.35]] as const) {
+    const n = noiseSource(ctx, at + dt, 0.05);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 3200;
+    bp.Q.value = 4;
+    const g = ctx.createGain();
+    hit(g, at + dt, peak, 0.035);
+    n.connect(bp).connect(g).connect(out);
+  }
+  metal(ctx, out, at + 0.07, 0.05, 0.35, [1850, 2960]);
 }
 
 /** The rubber stamp: a low thump and a paper slap. */
@@ -329,6 +345,7 @@ export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: n
     if (real) metal(ctx, master, t0 + c.clang, 0.1, 1.1, [347, 731, 1187]);
     else clang(ctx, master, t0 + c.clang);
   }
+  padlock(ctx, master, t0 + c.padlock);
   return master;
 }
 

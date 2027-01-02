@@ -314,22 +314,40 @@ function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: 
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
       role="status" aria-live="assertive">
       {sold && last.team && <div aria-hidden className="absolute inset-0 opacity-40" style={{ background: `radial-gradient(60% 60% at 50% 45%, ${last.team.primary_color}, transparent 70%)` }} />}
+      {sold && !reduce && <SoldLights color={last.team?.primary_color ?? "#d4a537"} />}
       {sold && <Confetti seed={last.lot_id} colors={["#f3d27a", "#d4a537", "#fff3c9", last.team?.primary_color ?? "#ff6a13", last.team?.secondary_color ?? "#ffffff"]} count={topSale ? 110 : 60} />}
-      <div className="relative flex flex-col items-center text-center">
+      <motion.div className="relative flex flex-col items-center text-center"
+        animate={sold && !reduce ? { x: [0, 0, -14, 11, -7, 4, 0] } : undefined} transition={{ duration: 0.6, times: [0, 0.42, 0.52, 0.64, 0.76, 0.88, 1], ease: "easeOut" }}>
         {sold && <KplSting logoUrl={logoUrl} className="mb-[2vh] h-[14vh]" />}
-        <motion.p initial={reduce ? false : { scale: 2.2, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: -4 }} transition={{ type: "spring", stiffness: 260, damping: 18, delay: 0.1 }}
-          className={cn("inline-block rounded-[1.5vh] border-[0.8vh] px-[3vw] font-display text-[20vh] font-black leading-[1.05]", sold ? "border-gold text-metal" : "border-steel text-steel")}>
-          {sold ? "SOLD" : draw ? "GARAGE" : "UNSOLD"}
-        </motion.p>
+        <div className="relative">
+          {/* A ring of light bursts out as the SOLD stamp lands. */}
+          {sold && !reduce && (
+            <motion.span aria-hidden className="absolute left-1/2 top-1/2 aspect-square w-[60vh] -translate-x-1/2 -translate-y-1/2 rounded-full border-[1vh] border-gold-light"
+              initial={{ scale: 0.2, opacity: 0 }} animate={{ scale: [0.2, 0.2, 1.8], opacity: [0, 0.9, 0] }} transition={{ duration: 0.9, times: [0, 0.3, 1], delay: 0.1, ease: "easeOut" }} />
+          )}
+          <motion.p initial={reduce ? false : { scale: sold ? 3.2 : 2.2, opacity: 0, rotate: -12 }} animate={{ scale: 1, opacity: 1, rotate: -4 }} transition={sold ? { type: "spring", stiffness: 420, damping: 20, delay: 0.1 } : { type: "spring", stiffness: 260, damping: 18, delay: 0.1 }}
+            className={cn("relative inline-block overflow-hidden rounded-[1.5vh] border-[0.8vh] px-[3vw] font-display text-[20vh] font-black leading-[1.05]", sold ? "border-gold text-metal shadow-[0_0_8vh_rgba(243,210,122,0.35)]" : "border-steel text-steel")}>
+            {sold ? "SOLD" : draw ? "GARAGE" : "UNSOLD"}
+            {/* A shine runs across the gold. */}
+            {sold && !reduce && (
+              <motion.span aria-hidden className="absolute inset-y-0 w-[35%] -skew-x-12 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                initial={{ left: "-50%" }} animate={{ left: "150%" }} transition={{ duration: 0.9, delay: 0.7, repeat: 2, repeatDelay: 1.6, ease: "easeInOut" }} />
+            )}
+          </motion.p>
+        </div>
         <motion.div initial={reduce ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.5 }} className="mt-[4vh] flex items-center justify-center gap-[2vw]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {url && <img src={url} alt="" className="size-[16vh] rounded-full border-[0.4vh] border-white/20 object-cover" />}
+          {url && (
+            <motion.img src={url} alt="" initial={reduce ? false : { scale: 0.4, opacity: 0, rotate: -20 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 220, damping: 14, delay: 0.55 }}
+              className="size-[18vh] rounded-full border-[0.5vh] object-cover"
+              style={{ borderColor: sold && last.team ? last.team.primary_color : "rgba(255,255,255,0.2)", boxShadow: sold && last.team ? `0 0 5vh ${last.team.primary_color}` : undefined }} />
+          )}
           <div className="text-left">
             <p className="font-display text-[7vh] font-black leading-none">{last.player.full_name}</p>
             {sold && last.team ? (
               <p className="mt-[1.4vh] flex items-center gap-3 font-display text-[4.4vh] font-bold">
                 <TeamCrest name={last.team.name} shortName={last.team.short_name} logoPath={last.team.logo_path} primary={last.team.primary_color} secondary={last.team.secondary_color} className="size-[10vh] text-[2.6vh]" />
-                <span>{last.team.name}</span><span className="text-gold-light tabular">{formatMoney(last.sold_price, sym)}</span>
+                <span>{last.team.name}</span><CountUp to={last.sold_price ?? 0} sym={sym} className="text-gold-light tabular" />
               </p>
             ) : (
               <p className="mt-[1.4vh] text-[3vh] text-steel">{draw ? `No bid. Back after the rest of ${category ?? "the category"}.` : "May return later in the auction"}</p>
@@ -341,9 +359,42 @@ function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: 
             {sold && last.assigned && <p className="mt-[1.2vh] text-[2.8vh] text-mist">Last {category ? `${category} ` : ""}player, at the average price</p>}
           </div>
         </motion.div>
-      </div>
+      </motion.div>
     </motion.div>
   );
+}
+
+/** Stadium lights sweeping across behind the SOLD card, in gold and the team's colour. */
+function SoldLights({ color }: { color: string }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {[0, 1, 2, 3].map((i) => (
+        <motion.div key={i} className="absolute top-[-30vh] h-[160vh] w-[14vw] blur-[2.5vh]"
+          style={{ background: `linear-gradient(to bottom, transparent, ${i % 2 ? color : "#f3d27a"}66, transparent)`, left: `${12 + i * 24}%`, transformOrigin: "50% 0%" }}
+          initial={{ rotate: i % 2 ? 28 : -28, opacity: 0 }} animate={{ rotate: i % 2 ? [28, -22, 28] : [-28, 22, -28], opacity: [0, 0.9, 0.6] }}
+          transition={{ duration: 5, delay: i * 0.12, ease: "easeInOut", opacity: { duration: 0.8, delay: 0.2 + i * 0.1 } }} />
+      ))}
+    </div>
+  );
+}
+
+/** The sold price counting up from zero, like a scoreboard. */
+function CountUp({ to, sym, className }: { to: number; sym: string; className?: string }) {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(reduce ? to : 0);
+  useEffect(() => {
+    if (reduce) return;
+    const start = performance.now() + 700;
+    let raf = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / 1100));
+      setShown(Math.round(to * (1 - (1 - p) ** 3)));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to, reduce]);
+  return <span className={className}>{formatMoney(reduce ? to : shown, sym)}</span>;
 }
 
 /**
