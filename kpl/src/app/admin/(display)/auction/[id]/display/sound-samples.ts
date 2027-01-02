@@ -1,13 +1,11 @@
 /**
- * Real recordings bundled with the site (public/sounds, all CC0: see
+ * Real recordings bundled with the site (public/sounds: see
  * public/sounds/CREDITS.md). Loaded once per audio context, then scheduled
  * precisely with the Web Audio API alongside the built-in sounds.
  */
 export const SAMPLE_FILES = {
   gavel: "/sounds/sold-gavel.mp3",
-  register: "/sounds/sold-register.mp3",
-  popper: "/sounds/sold-popper.mp3",
-  applause: "/sounds/sold-applause.mp3",
+  soldVoice: "/sounds/sold-voice.mp3",
   engineStart: "/sounds/garage-engine-start.mp3",
   skid: "/sounds/garage-skid.mp3",
   horn: "/sounds/garage-horn.mp3",

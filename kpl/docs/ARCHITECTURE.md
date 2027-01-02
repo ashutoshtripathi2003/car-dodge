@@ -88,9 +88,9 @@ one database that every module reads from and writes to.
   sound effects and music. The display plays uploaded clips in place of the
   built-in Web Audio sounds and lowers the music during the garage scene.
 * **Built-in big screen sounds.** With nothing uploaded, the display uses
-  CC0 recordings bundled in `public/sounds/` (gavel, cash register, party
-  popper and applause for SOLD; engine start, tyre skid, horn, stamp and
-  metal clang for the garage truck), with Web Audio synthesis layered in and
+  sounds bundled in `public/sounds/`: for SOLD, a gavel and a "Sold!" voice
+  (the voice only for a real sale, not a player given at the average price);
+  for the garage truck, engine start, tyre skid, horn, stamp and metal clang, with Web Audio synthesis layered in and
   as the fallback if a file fails to load. Sources are in
   `public/sounds/CREDITS.md`. The garage scene's lights and smoke are timed CSS
   animations, and the scene hands back to the board when it has played.

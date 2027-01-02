@@ -308,7 +308,7 @@ function PurseStrip({ state, sym }: { state: RoomState; sym: string }) {
 function Splash({ last, sym, draw, category, logoUrl, topSale, sound }: { last: NonNullable<RoomState["last_closed"]>; sym: string; draw: boolean; category?: string; logoUrl: string | null; topSale: boolean; sound?: SceneSound | null }) {
   const reduce = useReducedMotion();
   const sold = last.status === "sold";
-  useSoldSound(sold ? sound : null, topSale);
+  useSoldSound(sold ? sound : null, !last.assigned);
   const url = usePlayerPhoto(last.player.photo_path);
   return (
     <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/85 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
@@ -398,11 +398,12 @@ function CountUp({ to, sym, className }: { to: number; sym: string; className?: 
 }
 
 /**
- * The gavel, cash register, popper and applause when a player is sold. Starts
+ * The gavel and the "Sold!" voice when a player is sold (the voice only for a
+ * real sale, not a player given at the average price). Starts
  * once when the SOLD card appears, a little late if the recordings were still
  * loading, and fades out if the card closes first.
  */
-function useSoldSound(sound: SceneSound | null | undefined, big: boolean) {
+function useSoldSound(sound: SceneSound | null | undefined, voice: boolean) {
   const latest = useRef(sound);
   useEffect(() => { latest.current = sound; });
   const on = Boolean(sound);
@@ -415,11 +416,11 @@ function useSoldSound(sound: SceneSound | null | undefined, big: boolean) {
       const cur = latest.current;
       if (!cur || master.current) return;
       cur.duck(true);
-      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples, big);
+      master.current = scheduleSoldSound(cur.ctx, cur.ctx.destination, cur.ctx.currentTime + 0.02, cur.samples, voice);
     }, ready ? 0 : 700);
     return () => window.clearTimeout(t);
-  }, [on, ready, big]);
-  // Fade out if the SOLD card closes while the applause is still going.
+  }, [on, ready, voice]);
+  // Fade out if the SOLD card closes while a sound is still going.
   useEffect(() => () => {
     const m = master.current, cur = latest.current;
     if (!m) return;
