@@ -8,6 +8,8 @@
  */
 
 /** Seconds from the start of the scene at which each part happens. */
+import { playSample, type Samples } from "./sound-samples";
+
 export const GARAGE_CUES = {
   driveIn: [0.2, 1.5],
   horn: 1.6,
@@ -51,7 +53,7 @@ function hit(g: GainNode, at: number, peak: number, decay: number) {
 }
 
 /** The truck engine: a low, pulsing rumble that revs while the truck moves. */
-function engine(ctx: BaseAudioContext, out: AudioNode, t0: number) {
+function engine(ctx: BaseAudioContext, out: AudioNode, t0: number, level = 1) {
   const start = t0 + 0.05;
   const end = t0 + 6.9;
   const rpm = ctx.createConstantSource(); // base frequency in Hz, automated below
@@ -107,6 +109,8 @@ function engine(ctx: BaseAudioContext, out: AudioNode, t0: number) {
   lp.Q.value = 1.5;
 
   const vol = ctx.createGain();
+  const lvl = ctx.createGain();
+  lvl.gain.value = level;
   vol.gain.setValueAtTime(0.0001, start);
   vol.gain.exponentialRampToValueAtTime(0.5, t0 + 0.3);
   vol.gain.linearRampToValueAtTime(0.42, t0 + 1.1);
@@ -118,7 +122,7 @@ function engine(ctx: BaseAudioContext, out: AudioNode, t0: number) {
 
   rpm.start(start);
   rpm.stop(end + 0.1);
-  mix.connect(pulse).connect(lp).connect(vol).connect(out);
+  mix.connect(pulse).connect(lp).connect(vol).connect(lvl).connect(out);
 
   // Tyres on the road while moving.
   for (const [a, b] of [GARAGE_CUES.driveIn, GARAGE_CUES.driveInside]) {
@@ -290,7 +294,7 @@ function clang(ctx: BaseAudioContext, out: AudioNode, at: number) {
 /** Parts of the built-in sound that an uploaded recording can replace. */
 export type GaragePart = "truck" | "horn" | "stamp" | "shutter_up" | "shutter_down";
 
-export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: number, volume = 0.8, skip: ReadonlySet<GaragePart> = new Set()) {
+export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: number, volume = 0.8, skip: ReadonlySet<GaragePart> = new Set(), samples: Samples = {}) {
   const master = ctx.createGain();
   master.gain.value = volume;
   // Keep the loudest moments from clipping.
@@ -299,16 +303,71 @@ export function scheduleGarageSound(ctx: BaseAudioContext, out: AudioNode, t0: n
   comp.ratio.value = 4;
   master.connect(comp).connect(out);
   const c = GARAGE_CUES;
-  if (!skip.has("truck")) engine(ctx, master, t0);
+  if (!skip.has("truck")) {
+    // A real engine starting, with the built-in rumble underneath for the drive.
+    const real = playSample(ctx, master, samples.engineStart, t0, 0.9);
+    engine(ctx, master, t0, real ? 0.6 : 1);
+    // Tyres squeal as the truck brakes to a stop.
+    playSample(ctx, master, samples.skid, t0 + 1.12, 0.45);
+  }
   pop(ctx, master, t0 + c.pop);
-  if (!skip.has("horn")) horn(ctx, master, t0 + c.horn);
-  if (!skip.has("stamp")) stamp(ctx, master, t0 + c.stamp);
+  if (!skip.has("horn")) {
+    if (samples.horn) playSample(ctx, master, samples.horn, t0 + c.horn, 0.8);
+    else horn(ctx, master, t0 + c.horn);
+  }
+  if (!skip.has("stamp")) {
+    if (samples.stamp) playSample(ctx, master, samples.stamp, t0 + c.stamp, 1);
+    else stamp(ctx, master, t0 + c.stamp);
+  }
   whoosh(ctx, master, t0 + c.fly[0], t0 + c.fly[1]);
   clunk(ctx, master, t0 + c.land);
   if (!skip.has("shutter_up")) shutter(ctx, master, t0 + c.shutterUp[0], t0 + c.shutterUp[1], true);
   if (!skip.has("shutter_down")) {
     shutter(ctx, master, t0 + c.shutterDown[0], t0 + c.shutterDown[1], false);
-    clang(ctx, master, t0 + c.clang);
+    // A real metal hit as the shutter lands, over the built-in ring.
+    const real = playSample(ctx, master, samples.clang, t0 + c.clang, 0.9);
+    if (real) metal(ctx, master, t0 + c.clang, 0.1, 1.1, [347, 731, 1187]);
+    else clang(ctx, master, t0 + c.clang);
   }
   return master;
+}
+
+/**
+ * The SOLD moment: the auctioneer's gavel with a deep boom under it, the
+ * cash register, a party popper with the confetti, and the crowd applauding.
+ * A record sale gets a longer round of applause. Returns the master gain.
+ */
+export function scheduleSoldSound(ctx: BaseAudioContext, out: AudioNode, t0: number, samples: Samples, big = false, volume = 0.85) {
+  const master = ctx.createGain();
+  master.gain.value = volume;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10;
+  comp.ratio.value = 4;
+  master.connect(comp).connect(out);
+  const bang = t0 + 0.2; // as the SOLD stamp lands
+  if (!playSample(ctx, master, samples.gavel, bang, 1)) stamp(ctx, master, bang);
+  boom(ctx, master, bang);
+  playSample(ctx, master, samples.popper, t0 + 0.05, 0.6);
+  playSample(ctx, master, samples.register, t0 + 0.55, 0.75);
+  const clap = playSample(ctx, master, samples.applause, t0 + 0.35, big ? 0.75 : 0.55);
+  if (clap && !big) {
+    // A shorter round for an ordinary sale.
+    clap.gain.setValueAtTime(0.55, t0 + 3.4);
+    clap.gain.linearRampToValueAtTime(0.0001, t0 + 5);
+  }
+  if (big) playSample(ctx, master, samples.popper, t0 + 0.9, 0.5, 0.85);
+  return master;
+}
+
+/** A deep, short boom for weight under a hit. */
+function boom(ctx: BaseAudioContext, out: AudioNode, at: number) {
+  const o = ctx.createOscillator();
+  o.type = "sine";
+  o.frequency.setValueAtTime(90, at);
+  o.frequency.exponentialRampToValueAtTime(38, at + 0.5);
+  const g = ctx.createGain();
+  hit(g, at, 0.55, 0.7);
+  o.connect(g).connect(out);
+  o.start(at);
+  o.stop(at + 0.75);
 }

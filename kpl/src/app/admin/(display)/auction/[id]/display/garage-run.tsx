@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { initials } from "@/lib/format";
 import { usePlayerPhoto } from "@/components/admin/auction/live";
@@ -49,16 +49,29 @@ const POP_SCALE = 1.9;
 const POP_L = 50 - CARD_W / 2;
 const POP_B = 52 - CARD_H / 2;
 
-export function GarageRun({ name, photoPath, category, sound }: { name: string; photoPath: string | null; category?: string; sound?: SceneSound | null }) {
+export function GarageRun({ name, photoPath, category, sound, onDone }: { name: string; photoPath: string | null; category?: string; sound?: SceneSound | null; onDone?: () => void }) {
   const url = usePlayerPhoto(photoPath);
+  // Hand the screen back to the board once the scene has played, with a moment on the parked truck.
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => {
+    const t = window.setTimeout(() => done.current?.(), (GARAGE_RUN_S + 0.6) * 1000);
+    return () => window.clearTimeout(t);
+  }, []);
   // The engine, horn, stamp and shutter sounds, in step with the scene. Uploaded
   // recordings play in place of the built-in ones. Everything stops if the scene ends early.
+  // The latest sound settings, read when the scene starts. The scene's sound
+  // starts once: settings that change while it plays do not restart it.
+  const latest = useRef(sound);
+  useEffect(() => { latest.current = sound; });
+  const soundOn = Boolean(sound);
   useEffect(() => {
-    if (!sound) return;
-    const { ctx, clips, duck } = sound;
+    const sound = latest.current;
+    if (!soundOn || !sound) return;
+    const { ctx, clips, samples, duck } = sound;
     duck(true);
     const parts = Object.entries(clips) as [GaragePart, HTMLAudioElement][];
-    const master = scheduleGarageSound(ctx, ctx.destination, ctx.currentTime + 0.02, 0.8, new Set(parts.map(([k]) => k)));
+    const master = scheduleGarageSound(ctx, ctx.destination, ctx.currentTime + 0.02, 0.8, new Set(parts.map(([k]) => k)), samples);
     const timers: number[] = [];
     for (const [part, el] of parts) {
       timers.push(window.setTimeout(() => {
@@ -78,11 +91,11 @@ export function GarageRun({ name, photoPath, category, sound }: { name: string; 
       parts.forEach(([, el]) => { if (!el.paused) fadeTo(el, 0, 250, () => el.pause()); });
       duck(false);
     };
-  }, [sound]);
+  }, [soundOn]);
   return (
     <motion.div
       className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-ink"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4, ease: "easeInOut" }}
       role="status" aria-live="assertive" aria-label={`${name}: no bid, sent to the garage`}
     >
       <div className="relative mb-[2vh] text-center">
@@ -90,12 +103,22 @@ export function GarageRun({ name, photoPath, category, sound }: { name: string; 
         <p className="mt-[1.2vh] text-[2.8vh] text-steel">No bid. Off to the garage, back after the rest of {category ?? "the category"}.</p>
       </div>
 
-      <div className="relative w-[min(96vw,170vh)] overflow-hidden" style={{ aspectRatio: "17 / 6" }} aria-hidden>
+      <div className="relative w-[min(96vw,170vh)] overflow-hidden" style={{ aspectRatio: "17 / 6", maskImage: "linear-gradient(to right, transparent, black 7%, black 93%, transparent)" }} aria-hidden>
+        <style>{SCENE_CSS}</style>
+        {/* A small jolt when the stamp hits and when the shutter slams down. */}
+        <div className="absolute inset-0" style={{ animation: "kpl-g-shake 0.3s linear 2.15s 1, kpl-g-shake 0.3s linear 7.4s 1" }}>
+        <Backdrop />
         <Road />
+        {/* Warm light from the open garage falls on the road. */}
+        <div className="absolute opacity-0" style={{ left: `${DOOR_L - 5}%`, width: `${DOOR_W + 10}%`, bottom: 0, height: `${GROUND + 4}%`, background: "radial-gradient(60% 100% at 50% 0%, rgba(255,205,130,0.45), transparent 75%)",
+          animation: "kpl-g-spill 3.2s linear 4.2s forwards" }} />
 
         {/* Inside of the garage, behind the truck. */}
         <div className="absolute bg-gradient-to-b from-[#020308] to-[#0b1124]" style={{ left: `${DOOR_L}%`, width: `${DOOR_W}%`, bottom: `${GROUND}%`, height: `${DOOR_H}%` }}>
           <div className="absolute inset-x-0 bottom-0 h-[18%] bg-gradient-to-t from-white/[0.06] to-transparent" />
+          {/* The light inside comes on as the shutter opens. */}
+          <div className="absolute inset-0 opacity-0" style={{ background: "radial-gradient(70% 80% at 50% 0%, rgba(255,214,140,0.42), transparent 72%)", animation: "kpl-g-on 0.6s ease-out 4.3s forwards" }} />
+          <div className="absolute left-1/2 top-[3%] h-[3%] w-[30%] -translate-x-1/2 rounded-full bg-[#ffe2a8] shadow-[0_0_2vh_0.6vh_rgba(255,214,140,0.6)]" />
         </div>
 
         {/* The truck, with the photo on its bed once it has landed. */}
@@ -116,13 +139,21 @@ export function GarageRun({ name, photoPath, category, sound }: { name: string; 
             style={{ left: `${CARD_IN_RIG}%`, width: `${(CARD_W / RIG_W) * 100}%`, bottom: `${(50 / 90) * 100}%` }}
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, 0, 1, 1] }}
-            transition={{ duration: T, times: at(0, 3.69, 3.7, T) }}
+            transition={{ duration: T, times: at(0, 3.69, 3.7, T), ease: "easeInOut" }}
           >
             <PhotoCard url={url} name={name} stamped />
           </motion.div>
+          <div className="absolute -bottom-[7%] left-[2%] h-[12%] w-[96%] rounded-[50%] bg-black/60 blur-[0.6vh]" />
+          <Exhaust />
+          <Headlight />
+          <BrakeLight />
+          <Dust />
           {/* A small bounce as the photo lands. */}
-          <motion.div animate={{ y: ["0%", "0%", "4%", "0%", "0%"] }} transition={{ duration: T, times: at(0, 3.65, 3.8, 4.0, T) }}>
-            <Truck />
+          <motion.div animate={{ y: ["0%", "0%", "4%", "0%", "0%"] }} transition={{ duration: T, times: at(0, 3.65, 3.8, 4.0, T), ease: "easeInOut" }}>
+            {/* The body rocks on its springs while it drives and idles. */}
+            <div style={{ animation: BOB }}>
+              <Truck />
+            </div>
           </motion.div>
         </motion.div>
 
@@ -158,18 +189,124 @@ export function GarageRun({ name, photoPath, category, sound }: { name: string; 
           <PhotoCard url={url} name={name} stamped stampDelay={2.05} />
         </motion.div>
 
+        {/* The stamp hits: a ring and a flash. */}
+        <div className="absolute aspect-square rounded-full border-[0.7vh] border-danger opacity-0"
+          style={{ left: "50%", bottom: "52%", width: `${CARD_W * POP_SCALE * 1.15}%`, animation: "kpl-g-ring 0.6s ease-out 2.15s forwards" }} />
+        <div className="absolute inset-0 bg-white opacity-0" style={{ animation: "kpl-g-flash 0.35s ease-out 2.15s forwards" }} />
+
         {/* Parked. */}
-        <motion.p
-          className="absolute whitespace-nowrap rounded-full bg-danger px-[1.4vw] py-[0.6vh] font-display text-[2.8vh] font-black text-paper"
-          style={{ left: `${DOOR_L + DOOR_W / 2}%`, bottom: "85%", x: "-50%" }}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: [0, 0, 1, 1], y: [10, 10, 0, 0] }}
-          transition={{ duration: T, times: at(0, 7.4, 7.8, T) }}
+        <p
+          className="absolute whitespace-nowrap rounded-full bg-danger px-[1.4vw] py-[0.6vh] font-display text-[2.8vh] font-black text-paper opacity-0"
+          style={{ left: `${DOOR_L + DOOR_W / 2}%`, bottom: "85%", animation: "kpl-g-pill 0.45s ease-out 7.45s forwards" }}
         >
           In the garage
-        </motion.p>
+        </p>
+        </div>
       </div>
     </motion.div>
+  );
+}
+
+/** When the truck is driving, in seconds (the rest of the time it waits with the engine running). */
+const DRIVES: [number, number][] = [[0.2, 1.5], [5.0, 6.5]];
+const driving = (t: number) => DRIVES.some(([a, b]) => t >= a && t <= b);
+const ENGINE_OFF = 6.9;
+
+/**
+ * The scene's lights, smoke and jolts, as CSS animations with exact start
+ * times (seconds after the scene appears). The truck, photo and shutter move
+ * with framer-motion above.
+ */
+const SCENE_CSS = `
+@keyframes kpl-g-shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-0.55%) } 40% { transform: translateX(0.45%) } 60% { transform: translateX(-0.3%) } 80% { transform: translateX(0.15%) } }
+@keyframes kpl-g-spill { 0% { opacity: 0 } 25% { opacity: 1 } 73% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes kpl-g-on { from { opacity: 0 } to { opacity: 1 } }
+@keyframes kpl-g-ring { 0% { opacity: 0.95; transform: translate(-50%, 50%) scale(0.7) } 100% { opacity: 0; transform: translate(-50%, 50%) scale(2) } }
+@keyframes kpl-g-flash { 0% { opacity: 0.18 } 100% { opacity: 0 } }
+@keyframes kpl-g-pill { 0% { opacity: 0; transform: translate(-50%, 0.8vh) scale(0.6) } 60% { opacity: 1; transform: translate(-50%, -0.4vh) scale(1.12) } 100% { opacity: 1; transform: translate(-50%, 0) scale(1) } }
+@keyframes kpl-g-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-1.6%) } }
+@keyframes kpl-g-idle { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-0.5%) } }
+@keyframes kpl-g-beam { 0% { opacity: 0 } 5% { opacity: 0.9 } 92% { opacity: 0.9 } 100% { opacity: 0 } }
+@keyframes kpl-g-brake { 0% { opacity: 0 } 20% { opacity: 0.9 } 65% { opacity: 0.9 } 100% { opacity: 0 } }
+@keyframes kpl-g-puff { 0% { opacity: 0; transform: translate(0, 0) scale(0.3) } 30% { opacity: 0.4; transform: translate(var(--x1), -50%) scale(1.2) } 100% { opacity: 0; transform: translate(var(--x2), -150%) scale(2.2) } }
+@keyframes kpl-g-dust { 0% { opacity: 0; transform: translate(0, 0) scale(0.3) } 30% { opacity: 0.55; transform: translate(var(--x1), var(--y1)) scale(1.3) } 100% { opacity: 0; transform: translate(var(--x2), var(--y2)) scale(2) } }
+@keyframes kpl-g-twinkle { 0%,100% { opacity: 0.25 } 50% { opacity: 0.9 } }
+`;
+
+/** The truck body rocks on its springs: hard while driving, gently while it idles. */
+const BOB = [
+  "kpl-g-bob 0.18s linear 0.2s 7",
+  "kpl-g-idle 0.18s linear 1.46s 19",
+  "kpl-g-bob 0.18s linear 5s 8",
+  "kpl-g-idle 0.18s linear 6.44s 2",
+].join(", ");
+
+/** Puffs of exhaust smoke from the back of the truck while the engine runs. */
+function Exhaust() {
+  const puffs: number[] = [];
+  for (let t = 0.1; t < ENGINE_OFF - 0.6; t += driving(t) ? 0.22 : 0.45) puffs.push(+t.toFixed(2));
+  return (
+    <div className="absolute -left-[3%] bottom-[24%] size-[7%]">
+      {puffs.map((d) => (
+        <span key={d} className="absolute inset-0 rounded-full bg-[#c7cee0] opacity-0 blur-[0.4vh]"
+          style={{ animation: `kpl-g-puff 1.2s ease-out ${d}s forwards`, ["--x1" as string]: "-90%", ["--x2" as string]: driving(d) ? "-260%" : "-140%" }} />
+      ))}
+    </div>
+  );
+}
+
+/** Headlight beam ahead of the truck. */
+function Headlight() {
+  return (
+    <div className="absolute bottom-[22%] left-[97%] h-[55%] w-[55%] opacity-0 mix-blend-screen"
+      style={{ background: "linear-gradient(to right, rgba(255,243,201,0.5), rgba(255,243,201,0))", clipPath: "polygon(0 38%, 100% 0, 100% 100%, 0 62%)", animation: "kpl-g-beam 6.7s linear forwards" }} />
+  );
+}
+
+/** The brake light glows as the truck slows down. */
+function BrakeLight() {
+  return (
+    <div className="absolute -left-[3%] bottom-[30%] h-[22%] w-[7%] rounded-full bg-[#ff3b3b] opacity-0 blur-[1vh]"
+      style={{ animation: "kpl-g-brake 0.85s linear 1.05s 1, kpl-g-brake 0.6s linear 6.1s 1" }} />
+  );
+}
+
+/** Dust from the tyres when the truck brakes. */
+function Dust() {
+  return (
+    <>
+      {[21, 80].flatMap((cx) => [0, 1, 2].map((k) => (
+        <span key={`${cx}-${k}`} className="absolute bottom-0 aspect-square w-[9%] rounded-full bg-[#8d8570] opacity-0 blur-[0.5vh]"
+          style={{ left: `${cx - 4.5}%`, animation: `kpl-g-dust ${1.1 + k * 0.1}s ease-out ${1.25 + k * 0.06}s forwards`,
+            ["--x1" as string]: `${-40 - k * 45}%`, ["--y1" as string]: `${-20 - k * 15}%`, ["--x2" as string]: `${-90 - k * 70}%`, ["--y2" as string]: `${-60 - k * 20}%` }} />
+      )))}
+    </>
+  );
+}
+
+/** Night sky behind the scene: stars, a town skyline and two stadium floodlights. */
+const STARS = Array.from({ length: 34 }, (_, i) => ({ x: (i * 37.7) % 100, y: (i * 23.3) % 48, r: i % 5 === 0 ? 0.3 : 0.18, d: 1.6 + (i % 7) * 0.45 }));
+function Backdrop() {
+  return (
+    <div className="absolute inset-0">
+      <div className="absolute inset-0 bg-gradient-to-b from-[#04071a] via-[#081130] to-[#0e1a45]" />
+      {STARS.map((st, i) => (
+        <span key={i} className="absolute rounded-full bg-white opacity-25" style={{ left: `${st.x}%`, top: `${st.y}%`, width: `${st.r}%`, aspectRatio: "1", animation: `kpl-g-twinkle ${st.d}s ease-in-out ${(i % 5) * 0.3}s infinite` }} />
+      ))}
+      {/* Floodlights, glowing. */}
+      {[9, 47].map((x) => (
+        <div key={x} className="absolute" style={{ left: `${x}%`, bottom: `${GROUND}%`, width: "5%", height: "74%" }}>
+          <div className="absolute left-1/2 top-[6%] h-[94%] w-[6%] -translate-x-1/2 bg-[#142153]" />
+          <div className="absolute inset-x-0 top-0 h-[10%] rounded-[0.4vh] bg-[#fff3c9] shadow-[0_0_4vh_2vh_rgba(255,236,180,0.45)]" />
+          <div className="absolute left-1/2 top-[8%] h-[85%] w-[420%] -translate-x-1/2 opacity-[0.07]" style={{ background: "linear-gradient(to bottom, #fff3c9, transparent)", clipPath: "polygon(45% 0, 55% 0, 100% 100%, 0 100%)" }} />
+        </div>
+      ))}
+      {/* Town skyline. */}
+      <svg viewBox="0 0 340 40" preserveAspectRatio="none" className="absolute inset-x-0 w-full" style={{ bottom: `${GROUND}%`, height: "24%" }}>
+        <path d="M0 40 V26 H14 V18 H24 V28 H40 V14 H52 V22 H66 V30 H80 V20 H96 V10 H104 V24 H122 V30 H140 V16 H156 V26 H170 V12 H182 V20 H198 V30 H214 V22 H230 V8 H240 V24 H258 V30 H272 V18 H290 V26 H306 V14 H320 V28 H340 V40 Z" fill="#0b1536" />
+        {[[44, 18], [45, 24], [99, 14], [172, 16], [233, 12], [234, 18], [310, 18]].map(([x, y], i) => <rect key={i} x={x} y={y} width="2" height="2" fill="#f3d27a" opacity="0.5" />)}
+      </svg>
+    </div>
   );
 }
 
@@ -208,6 +345,7 @@ function Truck() {
       <path d="M4 40 H122 V66 H4 Z" fill="#d94e00" />
       <path d="M4 40 H122 V46 H4 Z" fill="#ff8a3d" />
       <rect x="4" y="40" width="4" height="26" fill="#a83b00" />
+      <rect x="1" y="44" width="4" height="8" rx="1" fill="#ff3b3b" />
       {/* Cab */}
       <path d="M118 66 V24 Q118 16 126 16 H160 L182 38 H190 Q198 38 198 46 V66 Z" fill="#ff6a13" />
       <path d="M128 24 H157 L173 40 H128 Z" fill="#9fd3ff" opacity="0.85" />
