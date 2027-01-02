@@ -304,6 +304,24 @@ describe('payments', () => {
     const audit = await asSuper((c) => c.query(`select count(*)::int n from public.audit_logs where action = 'players.payment_screenshot_deleted' and details::text like $1`, [`%${a.registration_id}%`]));
     assert.equal(audit.rows[0].n, 1);
   });
+  test('big screen sounds: only the owner sets them, and only sound files in sounds/', async () => {
+    const good = { music: `sounds/${uid()}.mp3`, truck: `r2:sounds/${uid()}.m4a` };
+    const set = (who, v) => who((c) => c.query('update public.auction_settings set display_sounds = $1 where id returning display_sounds', [JSON.stringify(v)]).then((x) => x.rows));
+    try {
+      assert.deepEqual((await set(asSuper, good))[0].display_sounds, good);
+      // Other admins change nothing (row security hides the row from the update).
+      assert.equal((await set(asAuction, {})).length, 0);
+      await expectError(set(asAnon, {}), /permission denied/);
+      // Unknown slots, other folders and non-sound files are refused.
+      await expectError(set(asSuper, { siren: `sounds/${uid()}.mp3` }), /display_sounds_check/);
+      await expectError(set(asSuper, { horn: `teams/${uid()}.mp3` }), /display_sounds_check/);
+      await expectError(set(asSuper, { horn: `sounds/${uid()}.exe` }), /display_sounds_check/);
+      await expectError(set(asSuper, { horn: 5 }), /display_sounds_check/);
+      await expectError(set(asSuper, []), /display_sounds_check/);
+    } finally {
+      await set(asSuper, {});
+    }
+  });
   test('the database refuses more active teams than the league allows', async () => {
     const active = await asSuper((c) => c.query('select count(*)::int n from public.teams where is_active').then((x) => x.rows[0].n));
     await asSuper((c) => c.query('update public.site_settings set max_teams = $1', [Math.max(2, active)]));

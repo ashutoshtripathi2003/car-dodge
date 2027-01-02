@@ -12,6 +12,7 @@ import { label } from "@/lib/labels";
 import type { BoardLot, RoomBoard, RoomState } from "@/app/admin/(console)/auction/actions";
 import { GarageRun } from "./garage-run";
 import { SoundButton, useDisplaySound } from "./display-sound";
+import type { DisplaySounds } from "@/lib/display-sounds";
 import { BidPulse, Confetti, CountingMoney, KplSting, RecordBadge, RecordSting, useAuctionRecord, useRecentSales, type AuctionRecord, type RecentSale } from "./display-fx";
 
 const SPLASH_MS = 9000;
@@ -20,7 +21,7 @@ const DRAW_MS = 4200;
 /** How long the new-record burst holds the stage. */
 const RECORD_MS = 3600;
 
-export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { auctionId: string; title: string; brand: string; logoUrl: string | null; venue: string | null }) {
+export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue, sounds }: { auctionId: string; title: string; brand: string; logoUrl: string | null; venue: string | null; sounds: DisplaySounds }) {
   const { state, error, serverNow, stale } = useAuctionRoom(auctionId);
   const seconds = useCountdown(state, serverNow);
   const now = useTicker();
@@ -33,7 +34,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
   const draw = state?.auction.format === "category_draw";
   // With reduced motion, a garage player gets the still GARAGE card instead of the truck.
   const reduceMotion = useReducedMotion();
-  const sound = useDisplaySound();
+  const sound = useDisplaySound(sounds);
   const board = state?.board ?? null;
   // Play the chit draw when the player on the block was just drawn.
   const chit = state?.events.find((e) => e.event_type === "chit_drawn");
@@ -71,7 +72,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
               <StatusPill status={state.auction.status} />
             </>
           )}
-          {draw && <SoundButton on={sound.on} onToggle={sound.toggle} />}
+          {(draw || sound.hasMusic) && <SoundButton on={sound.on} onToggle={sound.toggle} />}
           <FullscreenButton />
         </div>
       </header>
@@ -92,7 +93,7 @@ export function AuctionDisplay({ auctionId, title, brand, logoUrl, venue }: { au
       {stale && <p className="absolute bottom-[14vh] left-1/2 z-20 -translate-x-1/2 rounded-full bg-danger/90 px-4 py-1 text-[1.6vh]">Reconnecting…</p>}
       <AnimatePresence>{splash && draw && splash.status === "unsold" && !reduceMotion ? (
         <GarageRun key={`garage:${splash.lot_id}:${splash.closed_at}`} name={splash.player.full_name} photoPath={splash.player.photo_path}
-          category={board?.category.id === splash.category_id ? board?.category.name : undefined} audio={sound.audio} />
+          category={board?.category.id === splash.category_id ? board?.category.name : undefined} sound={sound.scene} />
       ) : splash && <Splash key={splash.lot_id} last={splash} sym={sym} draw={draw} logoUrl={logoUrl} topSale={record?.lotId === splash.lot_id && state!.counts.sold > 1}
         category={board?.category.id === splash.category_id ? board?.category.name : undefined} />}</AnimatePresence>
       <AnimatePresence>{showSting && !drawing && <RecordSting key={showSting.key} amount={showSting.amount} team={showSting.team} teamColor={showSting.color} previous={showSting.previous} sym={sym} logoUrl={logoUrl} seed={showSting.key} />}</AnimatePresence>

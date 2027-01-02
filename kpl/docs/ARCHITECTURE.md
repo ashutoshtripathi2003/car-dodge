@@ -80,6 +80,13 @@ one database that every module reads from and writes to.
   server and never stored. Payment screenshots sit in the private
   `player-documents` bucket; a Super Admin can delete them once the payment
   is checked (`delete_payment_screenshots`), and the server removes the files.
+* **Big screen sounds.** `auction_settings.display_sounds` maps slots (music,
+  truck, horn, stamp, shutter_up, shutter_down) to files in `public-media`
+  under `sounds/`. Only `manage_settings` can change it (row policy), and a
+  check constraint (`valid_display_sounds`) refuses unknown slots, other
+  folders and non-audio extensions. These are not private files: they are
+  sound effects and music. The display plays uploaded clips in place of the
+  built-in Web Audio sounds and lowers the music during the garage scene.
 * **Team limit.** `site_settings.max_teams` (default 4) is enforced by a
   trigger on `teams` under an advisory lock.
 * **Status checks** need Registration ID **and** flat number; responses reveal

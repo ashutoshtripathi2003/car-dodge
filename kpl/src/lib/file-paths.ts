@@ -12,7 +12,7 @@ export const isR2Path = (path: string) => path.startsWith(R2_PREFIX);
 export const storageKey = (path: string) => (isR2Path(path) ? path.slice(R2_PREFIX.length) : path);
 
 /** Folders the admin console uploads public website media to. */
-export const MEDIA_FOLDERS = ["site", "teams", "sponsors", "news", "gallery"] as const;
+export const MEDIA_FOLDERS = ["site", "teams", "sponsors", "news", "gallery", "sounds"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 
 /** A validated "<folder>/<uuid>.<ext>" path, optionally stored in R2. */
